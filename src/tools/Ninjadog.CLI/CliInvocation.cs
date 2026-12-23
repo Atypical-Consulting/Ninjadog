@@ -5,10 +5,7 @@ namespace Ninjadog.CLI;
 /// </summary>
 public static class CliInvocation
 {
-    private static readonly HashSet<string> _commandsRequiringProjectSettings = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "build",
-    };
+    private static readonly HashSet<string> _commandsRequiringProjectSettings = new(["build"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Determines whether the current CLI invocation needs <c>ninjadog.json</c> to be loaded during startup.

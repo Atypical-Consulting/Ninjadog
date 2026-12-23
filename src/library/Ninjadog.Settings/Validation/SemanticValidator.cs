@@ -8,20 +8,21 @@ namespace Ninjadog.Settings.Validation;
 /// </summary>
 public static partial class SemanticValidator
 {
-    private static readonly HashSet<string> _builtInTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "string",
-        "int", "Int32",
-        "long", "Int64",
-        "float", "Single",
-        "double",
-        "decimal",
-        "bool", "Boolean",
-        "Guid",
-        "DateTime", "DateTimeOffset",
-        "DateOnly", "TimeOnly",
-        "byte[]"
-    };
+    private static readonly HashSet<string> _builtInTypes = new(
+        [
+            "string",
+            "int", "Int32",
+            "long", "Int64",
+            "float", "Single",
+            "double",
+            "decimal",
+            "bool", "Boolean",
+            "Guid",
+            "DateTime", "DateTimeOffset",
+            "DateOnly", "TimeOnly",
+            "byte[]"
+        ],
+        StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Validates the given settings for semantic correctness.

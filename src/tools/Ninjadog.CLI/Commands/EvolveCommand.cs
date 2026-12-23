@@ -7,7 +7,7 @@ namespace Ninjadog.CLI.Commands;
 internal sealed class EvolveCommand
     : Command<EvolveCommandSettings>
 {
-    protected override int Execute(CommandContext context, EvolveCommandSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, EvolveCommandSettings settings, CancellationToken cancellationToken)
     {
         try
         {

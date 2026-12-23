@@ -5,7 +5,7 @@ namespace Ninjadog.CLI.Commands;
 internal sealed class UpdateCommand
     : Command<UpdateCommandSettings>
 {
-    protected override int Execute(CommandContext context, UpdateCommandSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, UpdateCommandSettings settings, CancellationToken cancellationToken)
     {
         try
         {

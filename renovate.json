@@ -2,5 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>Atypical-Consulting/.github:renovate-ci"
+  ],
+  "packageRules": [
+    {
+      "description": "StyleCop updates add rules that fail the build (warnings are errors), so they get their own PR instead of blocking the grouped one.",
+      "matchPackageNames": [
+        "StyleCop.Analyzers"
+      ],
+      "groupName": "StyleCop"
+    }
   ]
 }
