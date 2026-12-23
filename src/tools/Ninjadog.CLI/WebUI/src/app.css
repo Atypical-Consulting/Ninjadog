@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* dist/ is committed: without this, Tailwind scans the previous bundle and the build is not reproducible. */
+@source not "../dist";
 
 /* ============================================================
    Ninjadog Config Builder — Obsidian Forge Theme
