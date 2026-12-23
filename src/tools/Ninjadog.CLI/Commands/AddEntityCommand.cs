@@ -5,7 +5,7 @@ namespace Ninjadog.CLI.Commands;
 internal sealed class AddEntityCommand
     : Command<AddEntityCommandSettings>
 {
-    protected override int Execute(CommandContext context, AddEntityCommandSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, AddEntityCommandSettings settings, CancellationToken cancellationToken)
     {
         try
         {
