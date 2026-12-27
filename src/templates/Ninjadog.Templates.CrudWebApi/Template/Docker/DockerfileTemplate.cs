@@ -11,30 +11,37 @@ public class DockerfileTemplate : NinjadogTemplate
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
-        var name = ninjadogSettings.Config.Name;
-        var projectName = $"{name}.CrudWebAPI";
+        var projectName = $"{ninjadogSettings.Config.Name}.CrudWebAPI";
+
+        // Native AOT compiles with clang, and its result needs no .NET runtime.
+        var (toolchain, image, entryPoint) = ninjadogSettings.Config.Aot
+            ? ("RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev\n",
+                "runtime-deps",
+                CSharp.Json($"./{projectName}"))
+            : (string.Empty, "aspnet", $"\"dotnet\", {CSharp.Json($"{projectName}.dll")}");
 
         var content =
             $$"""
               # Stage 1: Build
               FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-              WORKDIR /src
+              {{toolchain}}WORKDIR /src
 
-              COPY ["{{projectName}}.csproj", "."]
+              COPY [{{CSharp.Json($"{projectName}.csproj")}}, "."]
               RUN dotnet restore
 
               COPY . .
               RUN dotnet publish -c Release -o /app/publish
 
               # Stage 2: Runtime
-              FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+              FROM mcr.microsoft.com/dotnet/{{image}}:10.0 AS runtime
               WORKDIR /app
 
+              ENV ASPNETCORE_HTTP_PORTS=8080
               EXPOSE 8080
 
               COPY --from=build /app/publish .
 
-              ENTRYPOINT ["dotnet", "{{projectName}}.dll"]
+              ENTRYPOINT [{{entryPoint}}]
               """;
 
         return CreateNinjadogContentFile("Dockerfile", content, false);
