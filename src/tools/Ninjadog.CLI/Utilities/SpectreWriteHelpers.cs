@@ -1,3 +1,5 @@
+using Ninjadog.Settings.Validation;
+
 namespace Ninjadog.CLI.Utilities;
 
 internal static class SpectreWriteHelpers
@@ -8,32 +10,23 @@ internal static class SpectreWriteHelpers
             new FigletText("Ninjadog")
                 .LeftJustified()
                 .Color(Color.Red));
+
         MarkupLine("[bold]by Atypical Consulting SRL[/]");
         WriteLine();
     }
 
-    public static void WriteSettingsTable(Action<Table> action)
+    public static void WriteDiagnostics(IEnumerable<ValidationDiagnostic> diagnostics)
     {
-        var table = new Table();
-        table.Border(TableBorder.Rounded);
-        table.AddColumn(string.Empty);
-        table.AddColumn(string.Empty);
-        table.Columns[0].Width(24);
-        table.Columns[1].Width(48);
-        table.HideHeaders();
-        action(table);
+        foreach (var diagnostic in diagnostics.OrderBy(diagnostic => diagnostic.Severity))
+        {
+            var (color, icon) = diagnostic.Severity switch
+            {
+                ValidationSeverity.Error => ("red", "x"),
+                ValidationSeverity.Warning => ("yellow", "!"),
+                _ => ("blue", "i"),
+            };
 
-        Write(table);
-    }
-
-    public static void WriteTextPath(string path)
-    {
-        var textPath = new TextPath(path);
-        textPath.RootStyle(new Style(foreground: Color.Red));
-        textPath.SeparatorStyle(new Style(foreground: Color.Yellow));
-        textPath.StemStyle(new Style(foreground: Color.Blue));
-        textPath.LeafStyle(new Style(foreground: Color.Aqua));
-
-        Write(textPath);
+            MarkupLine($"  [{color}][[{icon}]] {diagnostic.Code}[/]: {diagnostic.Message.EscapeMarkup()} [dim]at {diagnostic.Path.EscapeMarkup()}[/]");
+        }
     }
 }

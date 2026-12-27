@@ -1,27 +1,27 @@
 namespace Ninjadog.Templates.CrudWebAPI.Setup;
 
 /// <summary>
-/// Represents the manifest for the CrudWebAPI template.
+/// The template set that generates a CRUD Web API. Every package version of the generated projects is pinned here.
 /// </summary>
-public class CrudTemplateManifest : NinjadogTemplateManifest
+public sealed class CrudTemplateManifest : NinjadogTemplateManifest
 {
-    /// <inheritdoc />
-    public override string Name { get; init; } = "CrudWebAPI";
+    /// <summary>
+    /// Gets the packages referenced by the generated integration test project, as "Id:Version".
+    /// </summary>
+    public static IReadOnlyList<string> TestNuGetPackages { get; } =
+    [
+        "Microsoft.AspNetCore.Mvc.Testing:10.0.5",
+        "Microsoft.NET.Test.Sdk:17.14.1",
+        "xunit:2.9.3",
+        "xunit.runner.visualstudio:3.1.1",
+        "FluentAssertions:8.3.0",
+    ];
 
     /// <inheritdoc />
-    public override string Description { get; init; } = "Your ASP.NET Core Web API project with CRUD operations";
+    public override string Name => "CrudWebAPI";
 
     /// <inheritdoc />
-    public override string Version { get; init; } = "1.0.0-alpha.2";
-
-    /// <inheritdoc />
-    public override string Author { get; init; } = "Philippe Matray";
-
-    /// <inheritdoc />
-    public override string License { get; init; } = "All rights reserved";
-
-    /// <inheritdoc />
-    public override List<string> NuGetPackages { get; init; } =
+    public override IReadOnlyList<string> NuGetPackages { get; } =
     [
         "Dapper:2.1.72",
         "Dapper.AOT:1.0.48",
@@ -35,9 +35,9 @@ public class CrudTemplateManifest : NinjadogTemplateManifest
         "Microsoft.Data.SqlClient:6.1.4",
         "BCrypt.Net-Next:4.1.0",
         "Serilog.AspNetCore:9.0.0",
-        "Serilog.Sinks.File:6.0.0"
+        "Serilog.Sinks.File:6.0.0",
     ];
 
     /// <inheritdoc />
-    public override NinjadogTemplates Templates { get; init; } = new CrudTemplates();
+    public override NinjadogTemplates Templates { get; } = new CrudTemplates();
 }

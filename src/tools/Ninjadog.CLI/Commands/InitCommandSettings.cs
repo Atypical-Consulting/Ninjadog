@@ -24,7 +24,7 @@ internal sealed class InitCommandSettings : CommandSettings
     [Description("Use default values without prompting")]
     public bool Default { get; init; }
 
-    [CommandOption("--from-prompt")]
-    [Description("Generate config from a natural language description using AI (requires ANTHROPIC_API_KEY)")]
-    public string? FromPrompt { get; init; }
+    [CommandOption("--force")]
+    [Description("Overwrite an existing ninjadog.json")]
+    public bool Force { get; init; }
 }

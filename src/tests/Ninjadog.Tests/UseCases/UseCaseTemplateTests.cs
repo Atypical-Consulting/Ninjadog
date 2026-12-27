@@ -1,4 +1,5 @@
 using Ninjadog.Settings;
+using Ninjadog.Settings.Validation;
 using Ninjadog.Templates.CrudWebAPI.Setup;
 using Ninjadog.Templates.CrudWebAPI.UseCases;
 using Shouldly;
@@ -25,6 +26,15 @@ public class UseCaseTemplateTests
     public void RestaurantBooking_AllTemplates_ProduceValidOutput()
     {
         ValidateAllTemplatesProduceValidOutput(UseCaseSettings.RestaurantBooking());
+    }
+
+    [Fact]
+    public void UseCases_WrittenByInit_AreValid()
+    {
+        foreach (var settings in new[] { UseCaseSettings.TodoApp(), UseCaseSettings.RestaurantBooking() })
+        {
+            NinjadogConfigValidator.Validate(settings.ToJsonString()).Errors.ShouldBeEmpty();
+        }
     }
 
     [Fact]

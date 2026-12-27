@@ -1,3 +1,5 @@
+using Ninjadog.Templates.CrudWebAPI.Setup;
+
 namespace Ninjadog.Templates.CrudWebAPI.Template.IntegrationTests;
 
 /// <summary>
@@ -19,7 +21,8 @@ public sealed class IntegrationTestCsprojTemplate : NinjadogTemplate
               <Project Sdk="Microsoft.NET.Sdk">
 
                 <PropertyGroup>
-                  <TargetFramework>net10.0</TargetFramework>
+                  <TargetFramework>{{NinjadogTemplateManifest.TargetFramework}}</TargetFramework>
+                  <RollForward>Major</RollForward>
                   <ImplicitUsings>enable</ImplicitUsings>
                   <Nullable>enable</Nullable>
                   <IsPackable>false</IsPackable>
@@ -27,11 +30,7 @@ public sealed class IntegrationTestCsprojTemplate : NinjadogTemplate
                 </PropertyGroup>
 
                 <ItemGroup>
-                  <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.5" />
-                  <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-                  <PackageReference Include="xunit" Version="2.9.3" />
-                  <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
-                  <PackageReference Include="FluentAssertions" Version="8.3.0" />
+              {{NinjadogTemplateManifest.RenderPackageReferences(CrudTemplateManifest.TestNuGetPackages)}}
                 </ItemGroup>
 
                 <ItemGroup>

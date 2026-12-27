@@ -36,10 +36,6 @@ public sealed record NinjadogEntityWithKey(
             props = [.. props.Where(p => !(p.IsKey && p.Type == "Guid"))];
         }
 
-        var properties = props
-            .Select(p => p.GenerateMemberProperty())
-            .Aggregate((x, y) => $"{x}\n{y}");
-
-        return properties;
+        return string.Join("\n", props.Select(p => p.GenerateMemberProperty()));
     }
 }

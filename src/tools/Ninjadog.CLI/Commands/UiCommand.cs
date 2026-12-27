@@ -1,18 +1,16 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Ninjadog.CLI.AI;
 using Ninjadog.CLI.Utilities;
 using Ninjadog.Engine;
-using Ninjadog.Engine.Core.DomainEvents;
-using Ninjadog.Engine.Infrastructure;
 using Ninjadog.Evolution;
 using Ninjadog.Evolution.Migrations;
 using Ninjadog.Settings.Schema;
@@ -143,38 +141,30 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
                 return Results.Json(new { success = false, error = "No ninjadog.json found." }, statusCode: 400);
             }
 
-            try
+            var stopwatch = Stopwatch.StartNew();
+            var report = NinjadogBuild.Run(configPath, new CrudTemplateManifest());
+
+            if (!report.Success)
             {
-                var json = File.ReadAllText(configPath);
-                var ninjadogSettings = NinjadogSettings.FromJsonString(json, Path.GetDirectoryName(configPath));
+                var error = report.Conflicts.Count > 0
+                    ? $"Files edited by hand, nothing was written: {string.Join(", ", report.Conflicts)}. Run 'ninjadog build --force' to overwrite them."
+                    : string.Join(" ", report.Diagnostics.Where(d => d.Severity == ValidationSeverity.Error).Select(d => $"{d.Message} ({d.Path})"));
 
-                var services = new ServiceCollection();
-                services.AddDomainEventDispatcher();
-                services.AddInfrastructure();
-                services.AddSingleton<INinjadogEngineFactory, NinjadogEngineFactory>();
-                services.AddSingleton<NinjadogTemplateManifest, CrudTemplateManifest>();
-                services.AddSingleton(ninjadogSettings);
-                services.AddSingleton(new NinjadogVerbosityOptions());
-
-                using var serviceProvider = services.BuildServiceProvider();
-                var engineFactory = serviceProvider.GetRequiredService<INinjadogEngineFactory>();
-                var engine = engineFactory.CreateNinjadogEngine();
-                engine.Run();
-
-                var snapshot = engine.Context.GetSnapshot();
-                return Results.Json(new
-                {
-                    success = true,
-                    message = $"Build completed — {snapshot.TotalFilesGenerated} files generated ({snapshot.TotalCharactersGenerated:N0} chars) in {snapshot.TotalTimeElapsed.TotalSeconds:F1}s",
-                    filesGenerated = snapshot.TotalFilesGenerated,
-                    charactersGenerated = snapshot.TotalCharactersGenerated,
-                    elapsedSeconds = snapshot.TotalTimeElapsed.TotalSeconds,
-                });
+                return Results.Json(new { success = false, error }, statusCode: 400);
             }
-            catch (Exception ex)
+
+            var characters = report.Files.Sum(file => file.Content.Length);
+            var seconds = stopwatch.Elapsed.TotalSeconds;
+            var title = report.DryRun ? "Dry run (saveGeneratedFiles is false), nothing written" : "Build completed";
+
+            return Results.Json(new
             {
-                return Results.Json(new { success = false, error = ex.Message }, statusCode: 500);
-            }
+                success = true,
+                message = $"{title} — {report.Files.Count} files generated ({characters:N0} chars) in {seconds:F1}s",
+                filesGenerated = report.Files.Count,
+                charactersGenerated = characters,
+                elapsedSeconds = seconds,
+            });
         });
 
         // API: Get schema

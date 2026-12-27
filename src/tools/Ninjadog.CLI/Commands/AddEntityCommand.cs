@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Ninjadog.CLI.Utilities;
+using Ninjadog.Settings.Validation;
 
 namespace Ninjadog.CLI.Commands;
 
@@ -90,6 +92,14 @@ internal sealed class AddEntityCommand
             writer.Flush();
 
             var updatedJson = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+            var validation = NinjadogConfigValidator.Validate(updatedJson, Directory.GetCurrentDirectory());
+            if (!validation.IsValid)
+            {
+                SpectreWriteHelpers.WriteDiagnostics(validation.Diagnostics);
+                MarkupLine("[red]Error:[/] the result would not be a valid configuration. Nothing was written.");
+                return 1;
+            }
+
             File.WriteAllText(settingsFilePath, updatedJson);
 
             MarkupLine($"[green]Entity '{settings.EntityName.EscapeMarkup()}' added successfully.[/]");

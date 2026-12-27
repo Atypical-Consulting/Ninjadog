@@ -18,13 +18,6 @@ internal static partial class ConfigGenerator
     private static readonly Lazy<string> _systemPrompt = new(BuildSystemPrompt);
 
     public static async Task<GenerationResult> GenerateAsync(
-        string prompt,
-        CancellationToken ct = default)
-    {
-        return await GenerateAsync([new ChatMessage("user", prompt)], ct);
-    }
-
-    public static async Task<GenerationResult> GenerateAsync(
         List<ChatMessage> messages,
         CancellationToken ct = default)
     {

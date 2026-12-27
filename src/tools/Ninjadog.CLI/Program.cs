@@ -1,46 +1,29 @@
-using Microsoft.Extensions.DependencyInjection;
+using System.Reflection;
+using Ninjadog.CLI;
 using Ninjadog.CLI.Commands;
 using Ninjadog.CLI.Utilities;
 using Ninjadog.Engine;
-using Ninjadog.Engine.Core.DomainEvents;
-using Ninjadog.Engine.Infrastructure;
-using Ninjadog.Templates.CrudWebAPI.Setup;
 
-SpectreWriteHelpers.WriteNinjadog();
-
-var registrations = new ServiceCollection();
-registrations.AddDomainEventDispatcher();
-registrations.AddInfrastructure();
-registrations.AddSingleton<INinjadogEngineFactory, NinjadogEngineFactory>();
-registrations.AddSingleton<NinjadogTemplateManifest, CrudTemplateManifest>();
-registrations.AddSingleton(new NinjadogVerbosityOptions());
-
-const string settingsFileName = "ninjadog.json";
-var settingsFilePath = Path.Combine(Directory.GetCurrentDirectory(), settingsFileName);
-
-if (Ninjadog.CLI.CliInvocation.RequiresProjectSettings(args))
+if (System.Console.IsOutputRedirected)
 {
-    if (File.Exists(settingsFilePath))
-    {
-        var json = File.ReadAllText(settingsFilePath);
-        var settings = NinjadogSettings.FromJsonString(json, Path.GetDirectoryName(settingsFilePath));
-        registrations.AddSingleton(settings);
-    }
-    else
-    {
-        AnsiConsole.MarkupLine($"[yellow]Warning:[/] No {settingsFileName} found in the current directory. Run [green]ninjadog init[/] first.");
-        AnsiConsole.MarkupLine("[yellow]Using default settings.[/]");
-        registrations.AddSingleton<NinjadogSettings>(new Ninjadog.Settings.Extensions.NinjadogInitialSettings());
-    }
+    // Nothing to wrap for: a file or a pipe has no width.
+    AnsiConsole.Profile.Width = 4096;
 }
 
-var registrar = new Ninjadog.CLI.Infrastructure.TypeRegistrar(registrations);
+if (CliInvocation.ShowsBanner(args, System.Console.IsOutputRedirected))
+{
+    SpectreWriteHelpers.WriteNinjadog();
+}
 
-var app = new CommandApp(registrar);
+var app = new CommandApp();
 
 app.Configure(config =>
 {
     config.PropagateExceptions();
+    config.UseStrictParsing();
+    config.SetApplicationName("ninjadog");
+    config.SetApplicationVersion(typeof(CliInvocation).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0]);
 
 #if DEBUG
     config.ValidateExamples();
@@ -50,12 +33,13 @@ app.Configure(config =>
         .WithDescription("Initializes a new Ninjadog project.")
         .WithExample(["init"])
         .WithExample(["init", "--use-case", "TodoApp"])
-        .WithExample(["init", "-u", "RestaurantBooking"])
-        .WithExample(["init", "--from-prompt", "A blog with users, posts, and comments"]);
+        .WithExample(["init", "-u", "RestaurantBooking"]);
 
     config.AddCommand<BuildCommand>("build")
-        .WithDescription("Builds and compiles the project.")
-        .WithExample(["build"]);
+        .WithDescription("Generates the project described by ninjadog.json.")
+        .WithExample(["build"])
+        .WithExample(["build", "--check"])
+        .WithExample(["build", "--json"]);
 
     config.AddCommand<AddEntityCommand>("add-entity")
         .WithDescription("Adds a new entity to the ninjadog.json file.")
@@ -92,6 +76,7 @@ try
 }
 catch (Exception ex)
 {
-    WriteException(ex, ExceptionFormats.ShortenEverything);
-    return -99;
+    // On standard error, so that it never mixes with a JSON document.
+    System.Console.Error.WriteLine($"Error: {ex.Message}");
+    return BuildReport.Failed;
 }

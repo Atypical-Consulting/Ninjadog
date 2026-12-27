@@ -271,6 +271,37 @@ public class NinjadogInitialSettingsTests
     }
 
     [Fact]
+    public void FromJsonString_SaveGeneratedFilesMissing_IsTrue()
+    {
+        const string json = """
+            {
+              "config": { "name": "A", "version": "1.0.0", "description": "d", "rootNamespace": "A" },
+              "entities": {}
+            }
+            """;
+
+        Assert.True(NinjadogSettings.FromJsonString(json).Config.SaveGeneratedFiles);
+    }
+
+    [Fact]
+    public void FromJsonString_FeaturesDirectlyUnderConfig_AreRead()
+    {
+        const string json = """
+            {
+              "config": {
+                "name": "A", "version": "1.0.0", "description": "d", "rootNamespace": "A",
+                "softDelete": true, "auditing": true, "aot": true, "databaseProvider": "postgresql"
+              },
+              "entities": {}
+            }
+            """;
+
+        var config = NinjadogSettings.FromJsonString(json).Config;
+
+        Assert.True(config is { SoftDelete: true, Auditing: true, Aot: true, DatabaseProvider: "postgresql" });
+    }
+
+    [Fact]
     public void FromJsonString_WithoutAuthConfig_AuthIsNull()
     {
         const string json = """
@@ -378,7 +409,7 @@ public class NinjadogInitialSettingsTests
 
         Assert.Equal("TodoApp", settings.Config.Name);
         Assert.Equal(".", settings.Config.OutputPath);
-        Assert.False(settings.Config.SaveGeneratedFiles);
+        Assert.True(settings.Config.SaveGeneratedFiles);
         Assert.Null(settings.Config.Cors);
         Assert.False(settings.Config.SoftDelete);
         Assert.False(settings.Config.Auditing);
