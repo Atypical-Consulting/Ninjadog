@@ -19,7 +19,9 @@ public class RegisterEndpointTemplate : AuthTemplateBase
         NinjadogSettings settings, NinjadogAuthConfiguration auth)
     {
         var rootNamespace = settings.Config.RootNamespace;
-        var apiVersion = settings.Config.Versioning?.DefaultVersion;
+        var apiVersion = settings.Config.Versioning is { IsUrlPath: true } versioning
+            ? versioning.DefaultVersion
+            : (int?)null;
         const string fileName = "RegisterEndpoint.cs";
 
         var content =
@@ -29,7 +31,7 @@ public class RegisterEndpointTemplate : AuthTemplateBase
 
               {{WriteFileScopedNamespace($"{rootNamespace}.Auth")}}
 
-              public class RegisterEndpoint(IUserRepository userRepository, ITokenService tokenService)
+              public class RegisterEndpoint(IUserRepository userRepository)
                   : Endpoint<RegisterRequest, RegisterResponse>
               {
                   public override void Configure()
@@ -55,11 +57,7 @@ public class RegisterEndpointTemplate : AuthTemplateBase
 
                       await userRepository.CreateAsync(user);
 
-                      await Send.CreatedAtAsync<LoginEndpoint>(
-                          routeValues: null,
-                          responseBody: new RegisterResponse(user.Id, user.Email),
-                          generateAbsoluteUrl: true,
-                          cancellation: ct);
+                      await Send.ResponseAsync(new RegisterResponse(user.Id, user.Email), StatusCodes.Status201Created, ct);
                   }
               }
               """;

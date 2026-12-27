@@ -22,7 +22,7 @@ public class TokenServiceInterfaceTemplate : AuthTemplateBase
 
               public interface ITokenService
               {
-                  string GenerateToken(string userId, string email, IEnumerable<string> roles);
+                  (string Token, DateTime ExpiresAt) GenerateToken(string userId, string email, IEnumerable<string> roles);
               }
               """;
 

@@ -18,38 +18,40 @@ public class UserInitializerTemplate : AuthTemplateBase
         var provider = settings.Config.DatabaseProvider;
         const string fileName = "UserInitializer.cs";
 
-        var textType = DatabaseProviderHelper.MapToDbType("String", provider);
+        var createTable = DatabaseProviderHelper.GetCreateTable(GetTableName(settings), provider);
+        var textType = DatabaseProviderHelper.MapToDbType("string", provider);
+        var indexedTextType = DatabaseProviderHelper.MapToDbType("string", provider, indexed: true);
         var dateTimeType = DatabaseProviderHelper.MapToDbType("DateTime", provider);
-        var nowFunction = DatabaseProviderHelper.GetNowFunction(provider);
-
-        // UserInitializer wraps the NOW function in parens for DEFAULT clause
-        var defaultNow = nowFunction.StartsWith('(') ? nowFunction : $"({nowFunction})";
 
         var content =
-            $$"""
+            $$""""
 
               using Dapper;
               using {{rootNamespace}}.Database;
 
               {{WriteFileScopedNamespace($"{rootNamespace}.Auth")}}
-
+              {{(settings.Config.Aot ? "\n[DapperAot]" : string.Empty)}}
               public class UserInitializer(IDbConnectionFactory connectionFactory)
               {
                   public async Task InitializeAsync()
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
                       await connection.ExecuteAsync(
-                          @"CREATE TABLE IF NOT EXISTS Users (
-                              Id {{textType}} PRIMARY KEY,
-                              Email {{textType}} NOT NULL UNIQUE,
-                              PasswordHash {{textType}} NOT NULL,
-                              Roles {{textType}} NOT NULL DEFAULT '',
-                              CreatedAt {{dateTimeType}} NOT NULL DEFAULT {{defaultNow}}
-                          )");
+                          """
+                          {{createTable}} (
+                              {{Quote("Id")}} {{indexedTextType}} PRIMARY KEY NOT NULL,
+                              {{Quote("Email")}} {{indexedTextType}} NOT NULL UNIQUE,
+                              {{Quote("PasswordHash")}} {{textType}} NOT NULL,
+                              {{Quote("Roles")}} {{textType}} NOT NULL,
+                              {{Quote("CreatedAt")}} {{dateTimeType}} NOT NULL
+                          )
+                          """);
                   }
               }
-              """;
+              """";
 
         return CreateNinjadogContentFile(fileName, content);
+
+        string Quote(string name) => DatabaseProviderHelper.Quote(name, provider);
     }
 }
