@@ -18,6 +18,12 @@ public sealed class CreateEndpointTemplate
         var fileName = Path.Combine(st.Model, $"{st.ClassCreateModelEndpoint}.cs");
         var entityKey = entity.Properties.GetEntityKey();
 
+        // FastEndpoints refuses a request type without properties.
+        var hasRequest = entity.HasClientKey() || entity.Properties.Count > 1;
+        var (baseClass, parameters, request) = hasRequest
+            ? ($"Endpoint<{st.ClassCreateModelRequest}, {st.ClassModelResponse}>", $"{st.ClassCreateModelRequest} req, CancellationToken ct", "req")
+            : ($"EndpointWithoutRequest<{st.ClassModelResponse}>", "CancellationToken ct", $"new {st.ClassCreateModelRequest}()");
+
         var content =
             $$"""
 
@@ -30,22 +36,23 @@ public sealed class CreateEndpointTemplate
               {{WriteFileScopedNamespace(ns)}}
 
               public partial class {{st.ClassCreateModelEndpoint}}({{st.InterfaceModelService}} {{st.VarModelService}})
-                  : Endpoint<{{st.ClassCreateModelRequest}}, {{st.ClassModelResponse}}>
+                  : {{baseClass}}
               {
                   public override void Configure()
                   {
                       Post("{{st.ModelEndpoint}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
-                  public override async Task HandleAsync({{st.ClassCreateModelRequest}} req, CancellationToken ct)
+                  public override async Task HandleAsync({{parameters}})
                   {
-                      var {{st.VarModel}} = req.{{st.MethodToModel}}();
+                      var {{st.VarModel}} = {{request}}.{{st.MethodToModel}}();
 
                       await {{st.VarModelService}}.CreateAsync({{st.VarModel}});
 
                       var {{st.VarModelResponse}} = {{st.VarModel}}.{{st.MethodToModelResponse}}();
                       await Send.CreatedAtAsync<{{st.ClassGetModelEndpoint}}>(
-                          new { Id = {{st.VarModel}}.{{entityKey.PascalKey}} }, {{st.VarModelResponse}}, generateAbsoluteUrl: true, cancellation: ct);
+                          new RouteValueDictionary { ["{{entity.GetKeyRouteName()}}"] = {{st.VarModel}}.{{entityKey.PascalKey}} },
+                          {{st.VarModelResponse}}, generateAbsoluteUrl: true, cancellation: ct);
                   }
               }
               """;

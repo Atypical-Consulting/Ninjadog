@@ -32,7 +32,7 @@ public sealed class DeleteEndpointTemplate
               {
                   public override void Configure()
                   {
-                      Delete("{{st.ModelEndpoint}}/{id:{{GetRouteConstraint(entityKey.Type)}}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
+                      Delete("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync({{st.ClassDeleteModelRequest}} req, CancellationToken ct)

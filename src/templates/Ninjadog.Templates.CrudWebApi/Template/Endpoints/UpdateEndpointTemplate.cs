@@ -34,21 +34,19 @@ public sealed class UpdateEndpointTemplate
               {
                   public override void Configure()
                   {
-                      Put("{{st.ModelEndpoint}}/{id:{{GetRouteConstraint(entityKey.Type)}}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
+                      Put("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync({{st.ClassUpdateModelRequest}} req, CancellationToken ct)
                   {
-                      var {{st.VarExistingModel}} = await {{st.VarModelService}}.GetAsync(req.{{entityKey.PascalKey}});
+                      var {{st.VarModel}} = req.{{st.MethodToModel}}();
+                      var updated = await {{st.VarModelService}}.UpdateAsync({{st.VarModel}});
 
-                      if ({{st.VarExistingModel}} is null)
+                      if (!updated)
                       {
                           await Send.NotFoundAsync(ct);
                           return;
                       }
-
-                      var {{st.VarModel}} = req.{{st.MethodToModel}}();
-                      await {{st.VarModelService}}.UpdateAsync({{st.VarModel}});
 
                       var {{st.VarModelResponse}} = {{st.VarModel}}.{{st.MethodToModelResponse}}();
                       await Send.OkAsync({{st.VarModelResponse}}, ct);

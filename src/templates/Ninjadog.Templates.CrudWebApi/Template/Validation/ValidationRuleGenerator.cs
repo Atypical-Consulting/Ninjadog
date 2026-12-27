@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Ninjadog.Templates.CrudWebAPI.Template.Validation;
 
 /// <summary>
@@ -6,108 +8,76 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Validation;
 /// </summary>
 internal static class ValidationRuleGenerator
 {
-    private static readonly HashSet<string> _valueTypes =
-    [
-        "Int32",
-        "Decimal",
-        "Boolean"
-    ];
-
     internal static string GenerateValidationRules(NinjadogEntityWithKey entity)
     {
-        var properties = entity.Properties;
+        var rules = entity.Properties.FromKeys()
+            .Where(p => !p.IsKey || entity.HasClientKey())
+            .Select(p => (p.PascalKey, Rules: GetRules(p)))
+            .Where(x => x.Rules.Count > 0)
+            .Select(x => $"        RuleFor(x => x.{x.PascalKey})\n            {string.Join("\n            ", x.Rules)};");
 
-        IndentedStringBuilder sb = new(2);
-        var hasWrittenRule = false;
+        return string.Join("\n\n", rules);
+    }
 
-        foreach (var (propertyName, propertyValue) in properties)
+    private static List<string> GetRules(NinjadogEntityPropertyWithKey p)
+    {
+        var rules = new List<string>();
+        var type = CSharp.TypeName(p.Type);
+
+        // 0 and false are values: a required number or boolean is checked when the JSON is read.
+        if ((p.Required || p.IsKey) && type is "string" or "byte[]" or "Guid")
         {
-            if (propertyValue.IsKey)
-            {
-                continue;
-            }
-
-            var isValueType = _valueTypes.Contains(propertyValue.Type);
-            var hasValidationAttrs = propertyValue.Required
-                || propertyValue.MaxLength.HasValue
-                || propertyValue.MinLength.HasValue
-                || propertyValue.Min.HasValue
-                || propertyValue.Max.HasValue
-                || propertyValue.Pattern != null;
-
-            // Skip value types that have no validation attributes
-            if (isValueType && !hasValidationAttrs)
-            {
-                continue;
-            }
-
-            if (hasWrittenRule)
-            {
-                sb.AppendLine();
-            }
-
-            if (!isValueType && !hasValidationAttrs)
-            {
-                // Non-value-type properties without Required flag: skip validation
-                continue;
-            }
-
-            // Generate rules based on validation attributes
-            var rules = new List<string>();
-
-            var pascalName = propertyName.UppercaseFirst();
-
-            if (propertyValue.Required)
-            {
-                rules.Add($".NotEmpty().WithMessage(\"{pascalName} is required!\")");
-            }
-
-            if (propertyValue.MaxLength.HasValue)
-            {
-                rules.Add($".MaximumLength({propertyValue.MaxLength.Value})");
-            }
-
-            if (propertyValue.MinLength.HasValue)
-            {
-                rules.Add($".MinimumLength({propertyValue.MinLength.Value})");
-            }
-
-            if (propertyValue.Min.HasValue)
-            {
-                rules.Add($".GreaterThanOrEqualTo({propertyValue.Min.Value})");
-            }
-
-            if (propertyValue.Max.HasValue)
-            {
-                rules.Add($".LessThanOrEqualTo({propertyValue.Max.Value})");
-            }
-
-            if (propertyValue.Pattern != null)
-            {
-                rules.Add($".Matches(\"{propertyValue.Pattern}\")");
-            }
-
-            sb
-                .AppendLine($"RuleFor(x => x.{pascalName})")
-                .IncrementIndent();
-
-            for (var i = 0; i < rules.Count; i++)
-            {
-                if (i == rules.Count - 1)
-                {
-                    sb.AppendLine($"{rules[i]};");
-                }
-                else
-                {
-                    sb.AppendLine(rules[i]);
-                }
-            }
-
-            sb.DecrementIndent();
-
-            hasWrittenRule = true;
+            rules.Add($".NotEmpty().WithMessage(\"{p.PascalKey} is required!\")");
         }
 
-        return sb.ToString();
+        if (type == "string")
+        {
+            if (p.MaxLength is { } maxLength)
+            {
+                rules.Add($".MaximumLength({maxLength})");
+            }
+
+            if (p.MinLength is { } minLength)
+            {
+                rules.Add($".MinimumLength({minLength})");
+            }
+
+            if (p.Pattern is not null)
+            {
+                rules.Add($".Matches({CSharp.Literal(p.Pattern)})");
+            }
+        }
+
+        if (CSharp.IsNumeric(p.Type))
+        {
+            if (p.Min is { } min)
+            {
+                rules.Add($".GreaterThanOrEqualTo({Number(min, type)})");
+            }
+
+            if (p.Max is { } max)
+            {
+                rules.Add($".LessThanOrEqualTo({Number(max, type)})");
+            }
+        }
+
+        if (CSharp.IsEnum(p.Type))
+        {
+            rules.Add(".IsInEnum()");
+        }
+
+        return rules;
+    }
+
+    private static string Number(decimal value, string type)
+    {
+        var suffix = type switch
+        {
+            "decimal" => "m",
+            "float" => "f",
+            _ => string.Empty
+        };
+
+        return value.ToString(CultureInfo.InvariantCulture) + suffix;
     }
 }

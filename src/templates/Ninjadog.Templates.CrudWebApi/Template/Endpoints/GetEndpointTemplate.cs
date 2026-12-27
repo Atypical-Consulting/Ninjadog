@@ -34,7 +34,7 @@ public sealed class GetEndpointTemplate
               {
                   public override void Configure()
                   {
-                      Get("{{st.ModelEndpoint}}/{id:{{GetRouteConstraint(entityKey.Type)}}}");
+                      Get("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");
                       AllowAnonymous();{{GenerateVersionCall(ApiVersion)}}
                   }
 

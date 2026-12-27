@@ -23,7 +23,7 @@ public sealed class HealthEndpointTemplate
 
               {{WriteFileScopedNamespace(ns)}}
 
-              public sealed class HealthEndpoint : EndpointWithoutRequest
+              public sealed class HealthEndpoint : EndpointWithoutRequest<Dictionary<string, string>>
               {
                   public override void Configure()
                   {
@@ -33,8 +33,7 @@ public sealed class HealthEndpointTemplate
 
                   public override async Task HandleAsync(CancellationToken ct)
                   {
-                      HttpContext.Response.StatusCode = 200;
-                      await HttpContext.Response.WriteAsJsonAsync(new { Status = "Healthy" }, ct);
+                      await Send.OkAsync(new Dictionary<string, string> { ["status"] = "Healthy" }, ct);
                   }
               }
               """;

@@ -33,6 +33,7 @@ public sealed class DeleteSummaryTemplate
         return $$"""
                          Response(204, "The {{st.ModelHumanized}} was deleted successfully");
                          Response(404, "The {{st.ModelHumanized}} was not found in the system");
+                         Response(409, "Other records still reference the {{st.ModelHumanized}}");
                  """;
     }
 }

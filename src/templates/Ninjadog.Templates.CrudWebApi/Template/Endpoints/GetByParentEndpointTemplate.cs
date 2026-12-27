@@ -23,20 +23,20 @@ public sealed class GetByParentEndpointTemplate
                 continue;
             }
 
-            foreach (var (relationName, relationship) in entity.Relationships)
+            var childNames = entity.Relationships.Values
+                .Where(r => r.RelationshipType == NinjadogEntityRelationshipType.OneToMany)
+                .Select(r => r.RelatedEntity)
+                .Distinct();
+
+            foreach (var childName in childNames)
             {
-                if (relationship.RelationshipType != NinjadogEntityRelationshipType.OneToMany)
-                {
-                    continue;
-                }
+                var child = entities.FirstOrDefault(e => e.Key == childName);
 
-                var childEntity = entities.FirstOrDefault(e => e.Key == relationship.RelatedEntity);
-                if (childEntity == null)
+                // Without a foreign key there is nothing to select the children by.
+                if (child is not null && EntityCode.GetForeignKey(entity, child) is { } foreignKey)
                 {
-                    continue;
+                    yield return GenerateNestedEndpoint(entity, child, foreignKey, ninjadogSettings.Config.RootNamespace);
                 }
-
-                yield return GenerateNestedEndpoint(entity, childEntity, ninjadogSettings.Config.RootNamespace);
             }
         }
     }
@@ -44,6 +44,7 @@ public sealed class GetByParentEndpointTemplate
     private NinjadogContentFile GenerateNestedEndpoint(
         NinjadogEntityWithKey parentEntity,
         NinjadogEntityWithKey childEntity,
+        NinjadogEntityPropertyWithKey foreignKey,
         string rootNamespace)
     {
         var parentSt = parentEntity.StringTokens;
@@ -52,8 +53,12 @@ public sealed class GetByParentEndpointTemplate
         var ns = $"{rootNamespace}.Endpoints";
         var className = $"Get{childSt.Models}By{parentSt.Model}Endpoint";
         var fileName = Path.Combine(childSt.Model, $"{className}.cs");
-        var routeConstraint = GetRouteConstraint(parentKey.Type);
-        var routeConstraintStr = string.IsNullOrEmpty(routeConstraint) ? string.Empty : $":{routeConstraint}";
+        var parentId = $"{parentSt.VarModel}Id";
+
+        // A self-referencing entity needs its service only once.
+        var services = parentEntity.Key == childEntity.Key
+            ? $"{childSt.InterfaceModelService} {childSt.VarModelService}"
+            : $"{parentSt.InterfaceModelService} {parentSt.VarModelService}, {childSt.InterfaceModelService} {childSt.VarModelService}";
 
         var content =
             $$"""
@@ -65,22 +70,29 @@ public sealed class GetByParentEndpointTemplate
 
               {{WriteFileScopedNamespace(ns)}}
 
-              public partial class {{className}}({{childSt.InterfaceModelService}} {{childSt.VarModelService}})
+              public partial class {{className}}({{services}})
                   : EndpointWithoutRequest<{{childSt.ClassGetAllModelsResponse}}>
               {
                   public override void Configure()
                   {
-                      Get("{{parentSt.ModelEndpoint}}/{{{parentSt.VarModel}}Id{{routeConstraintStr}}}{{childSt.ModelEndpoint}}");
+                      Get("{{parentSt.ModelEndpoint}}/{{EntityCode.GetRouteParameter(parentId, parentKey.Type)}}{{childSt.ModelEndpoint}}");
                       AllowAnonymous();{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync(CancellationToken ct)
                   {
-                      var {{parentSt.VarModel}}Id = Route<string>("{{parentSt.VarModel}}Id");
-                      var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
-                      var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? ps : 10;
+                      var {{parentId}} = Route<{{CSharp.TypeName(parentKey.Type)}}>("{{parentId}}"){{(CSharp.IsReferenceType(parentKey.Type) ? "!" : string.Empty)}};
+                      if (await {{parentSt.VarModelService}}.GetAsync({{parentId}}) is null)
+                      {
+                          await Send.NotFoundAsync(ct);
+                          return;
+                      }
 
-                      var ({{childSt.VarModels}}, totalCount) = await {{childSt.VarModelService}}.GetAllAsync(page, pageSize);
+                      var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
+                      var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? Math.Min(ps, 100) : 10;
+
+                      var ({{childSt.VarModels}}, totalCount) = await {{childSt.VarModelService}}.GetAllAsync(
+                          page, pageSize, new Dictionary<string, object> { ["{{foreignKey.PascalKey}}"] = {{parentId}} });
                       var {{childSt.VarModelsResponse}} = {{childSt.VarModels}}.{{childSt.MethodToModelsResponse}}(page, pageSize, totalCount);
                       await Send.OkAsync({{childSt.VarModelsResponse}}, ct);
                   }
