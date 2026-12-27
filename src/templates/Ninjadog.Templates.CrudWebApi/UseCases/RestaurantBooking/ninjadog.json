@@ -50,6 +50,10 @@
         },
         "NumberInParty": {
           "type": "int"
+        },
+        "CustomerId": {
+          "type": "Guid",
+          "required": true
         }
       }
     },

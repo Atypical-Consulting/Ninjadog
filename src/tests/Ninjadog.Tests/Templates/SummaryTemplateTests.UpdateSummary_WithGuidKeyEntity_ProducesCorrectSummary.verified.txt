@@ -23,7 +23,9 @@ public partial class UpdateTodoItemSummary : Summary<UpdateTodoItemEndpoint>
     {
         Summary = "Updates an existing todo item in the system";
         Description = "Updates an existing todo item in the system";
-        Response<TodoItemResponse>(201, "todo item was successfully updated");
+        Response<TodoItemResponse>(200, "todo item was successfully updated");
         Response<Microsoft.AspNetCore.Mvc.ProblemDetails>(400, "The request did not pass validation checks");
+        Response(404, "The todo item was not found in the system");
+        Response<Microsoft.AspNetCore.Mvc.ProblemDetails>(409, "A related record does not exist");
     }
 }

@@ -33,6 +33,7 @@ public sealed class CreateSummaryTemplate
         return $$"""
                          Response<{{st.ClassModelResponse}}>(201, "{{st.ModelHumanized}} was successfully created");
                          Response<Microsoft.AspNetCore.Mvc.ProblemDetails>(400, "The request did not pass validation checks");
+                         Response<Microsoft.AspNetCore.Mvc.ProblemDetails>(409, "The {{st.ModelHumanized}} already exists, or a related record does not");
                  """;
     }
 

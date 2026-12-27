@@ -21,20 +21,19 @@ public partial class DatabaseSeeder(IDbConnectionFactory connectionFactory)
         using var connection = await connectionFactory.CreateConnectionAsync();
 
         await connection.ExecuteAsync(
-            "INSERT OR IGNORE INTO TodoCategories (Id, Name, Color, Icon) VALUES (@Id, @Name, @Color, @Icon)",
-            new { Id = "550e8400-e29b-41d4-a716-446655440001", Name = "Work", Color = "#4A90D9", Icon = "briefcase" });
+            "INSERT INTO [TodoCategories] ([Id], [Name], [Color], [Icon]) VALUES (@Id, @Name, @Color, @Icon) ON CONFLICT DO NOTHING",
+            new { Id = new Guid("550e8400-e29b-41d4-a716-446655440001"), Name = "Work", Color = "#4A90D9", Icon = "briefcase" });
 
         await connection.ExecuteAsync(
-            "INSERT OR IGNORE INTO TodoCategories (Id, Name, Color, Icon) VALUES (@Id, @Name, @Color, @Icon)",
-            new { Id = "550e8400-e29b-41d4-a716-446655440002", Name = "Personal", Color = "#7B68EE", Icon = "user" });
+            "INSERT INTO [TodoCategories] ([Id], [Name], [Color], [Icon]) VALUES (@Id, @Name, @Color, @Icon) ON CONFLICT DO NOTHING",
+            new { Id = new Guid("550e8400-e29b-41d4-a716-446655440002"), Name = "Personal", Color = "#7B68EE", Icon = "user" });
 
         await connection.ExecuteAsync(
-            "INSERT OR IGNORE INTO TodoCategories (Id, Name, Color, Icon) VALUES (@Id, @Name, @Color, @Icon)",
-            new { Id = "550e8400-e29b-41d4-a716-446655440003", Name = "Shopping", Color = "#50C878", Icon = "cart" });
+            "INSERT INTO [TodoCategories] ([Id], [Name], [Color], [Icon]) VALUES (@Id, @Name, @Color, @Icon) ON CONFLICT DO NOTHING",
+            new { Id = new Guid("550e8400-e29b-41d4-a716-446655440003"), Name = "Shopping", Color = "#50C878", Icon = "cart" });
 
         await connection.ExecuteAsync(
-            "INSERT OR IGNORE INTO TodoCategories (Id, Name, Color, Icon) VALUES (@Id, @Name, @Color, @Icon)",
-            new { Id = "550e8400-e29b-41d4-a716-446655440004", Name = "Health", Color = "#FF6B6B", Icon = "heart" });
-
+            "INSERT INTO [TodoCategories] ([Id], [Name], [Color], [Icon]) VALUES (@Id, @Name, @Color, @Icon) ON CONFLICT DO NOTHING",
+            new { Id = new Guid("550e8400-e29b-41d4-a716-446655440004"), Name = "Health", Color = "#FF6B6B", Icon = "heart" });
     }
 }

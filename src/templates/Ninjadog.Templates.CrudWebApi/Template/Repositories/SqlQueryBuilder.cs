@@ -9,183 +9,100 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Repositories;
 internal static class SqlQueryBuilder
 {
     /// <summary>
-    /// Generates the allowed columns HashSet initializer for filtering and sorting.
+    /// Generates an INSERT statement. It returns the key when the database assigns it.
     /// </summary>
-    /// <param name="entity">The entity to generate columns for.</param>
-    /// <returns>The comma-separated quoted column names.</returns>
-    internal static string GenerateAllowedColumns(NinjadogEntityWithKey entity)
-    {
-        var columns = entity.Properties
-            .Where(p => !p.Value.IsKey)
-            .Select(p => $"\"{p.Key.UppercaseFirst()}\"");
-        return string.Join(", ", columns);
-    }
-
-    /// <summary>
-    /// Generates an INSERT SQL statement for the entity.
-    /// </summary>
-    /// <param name="entity">The entity to generate the query for.</param>
-    /// <param name="sql">The SQL generation context with provider/feature flags.</param>
-    /// <returns>The INSERT SQL statement.</returns>
     internal static string GenerateInsertQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
     {
-        var st = entity.StringTokens;
-        var properties = entity.Properties;
-
-        var columns = properties.Keys.Select(k => k.UppercaseFirst()).ToList();
-        var values = properties.Keys.Select(k => $"@{k.UppercaseFirst()}").ToList();
+        var key = sql.Quote(entity.Properties.GetEntityKey().PascalKey);
+        var properties = entity.Properties.FromKeys().Where(p => !p.IsKey || !entity.HasDatabaseKey()).ToList();
+        var columns = properties.ConvertAll(p => sql.Quote(p.PascalKey));
+        var values = properties.ConvertAll(p => $"@{p.PascalKey}");
 
         if (sql.Auditing)
         {
-            columns.Add("CreatedAt");
-            columns.Add("UpdatedAt");
-            var nowFunc = DatabaseProviderHelper.GetNowFunction(sql.Provider);
-            values.Add(nowFunc);
-            values.Add(nowFunc);
+            var now = DatabaseProviderHelper.GetNowFunction(sql.Provider);
+            columns.AddRange([sql.Quote("CreatedAt"), sql.Quote("UpdatedAt")]);
+            values.AddRange([now, now]);
         }
 
-        return new IndentedStringBuilder(0)
-            .Append($"INSERT INTO {st.Models} (")
-            .Append(string.Join(", ", columns))
-            .Append(") ")
-            .IncrementIndent(3)
-            .Append("VALUES (")
-            .Append(string.Join(", ", values))
-            .Append(")")
-            .ToString();
+        var columnList = columns.Count == 0 ? string.Empty : $" ({string.Join(", ", columns)})";
+        var valueList = columns.Count == 0 ? "DEFAULT VALUES" : $"VALUES ({string.Join(", ", values)})";
+        var insert = $"INSERT INTO {sql.Quote(entity.StringTokens.Models)}{columnList}";
+
+        return (entity.HasDatabaseKey(), sql.Provider) switch
+        {
+            (true, "sqlserver") => $"{insert} OUTPUT INSERTED.{key} {valueList}",
+            (true, _) => $"{insert} {valueList} RETURNING {key}",
+            _ => $"{insert} {valueList}"
+        };
     }
 
     /// <summary>
-    /// Generates a SELECT single-row SQL statement for the entity.
+    /// Generates the SELECT statement for a single row.
     /// </summary>
-    /// <param name="entity">The entity to generate the query for.</param>
-    /// <param name="sql">The SQL generation context with provider/feature flags.</param>
-    /// <returns>The SELECT SQL statement.</returns>
     internal static string GenerateSelectOneQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
     {
-        var st = entity.StringTokens;
-        var entityKey = entity.Properties.GetEntityKey();
-        var softDeleteFilter = sql.SoftDelete ? " AND IsDeleted = 0" : string.Empty;
-        var limit = sql.Provider == "sqlserver" ? string.Empty : " LIMIT 1";
-        var top = sql.Provider == "sqlserver" ? "TOP 1 " : string.Empty;
-        return $"SELECT {top}* FROM {st.Models} WHERE {entityKey.PascalKey} = @{entityKey.PascalKey}{softDeleteFilter}{limit}";
+        return $"SELECT * FROM {sql.Quote(entity.StringTokens.Models)}{GenerateKeyFilter(entity, sql)}";
     }
 
     /// <summary>
-    /// Generates the GetAll SQL builder code block for the repository.
+    /// Generates the SELECT statement for a list, without filters, order and paging.
     /// </summary>
-    /// <param name="entity">The entity to generate the query for.</param>
-    /// <param name="sql">The SQL generation context with provider/feature flags.</param>
-    /// <returns>The C# code block that builds the GetAll SQL at runtime.</returns>
-    internal static string GenerateGetAllSqlBuilder(NinjadogEntityWithKey entity, SqlGenerationContext sql)
+    internal static string GenerateSelectAllQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql, string columns)
     {
-        var st = entity.StringTokens;
-        var baseQuery = sql.SoftDelete
-            ? $"SELECT * FROM {st.Models} WHERE IsDeleted = 0"
-            : $"SELECT * FROM {st.Models}";
-        var paginationClause = sql.Provider == "sqlserver"
-            ? " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY"
-            : " LIMIT @PageSize OFFSET @Offset";
-
-        var lines = GenerateFilterableQueryLines(baseQuery, sql.SoftDelete);
-        lines.Add(string.Empty);
-
-        lines.AddRange(sql.Provider == "sqlserver"
-            ?
-            [
-                "sql += !string.IsNullOrEmpty(orderBy)",
-                "    ? \" ORDER BY \" + orderBy",
-                "    : \" ORDER BY (SELECT NULL)\";",
-                string.Empty,
-            ]
-            :
-            [
-                "if (!string.IsNullOrEmpty(orderBy))",
-                "{",
-                "    sql += \" ORDER BY \" + orderBy;",
-                "}",
-                string.Empty,
-            ]);
-
-        lines.Add($"sql += \"{paginationClause}\";");
-
-        return string.Join("\n        ", lines);
+        // Every filter starts with AND.
+        var filter = sql.SoftDelete ? $"{sql.Quote("IsDeleted")} = 0" : "1 = 1";
+        return $"SELECT {columns} FROM {sql.Quote(entity.StringTokens.Models)} WHERE {filter}";
     }
 
     /// <summary>
-    /// Generates the Count SQL builder code block for the repository.
+    /// Generates the paging clause.
     /// </summary>
-    /// <param name="entity">The entity to generate the query for.</param>
-    /// <param name="softDelete">Whether soft delete is enabled.</param>
-    /// <returns>The C# code block that builds the COUNT SQL at runtime.</returns>
-    internal static string GenerateCountSqlBuilder(NinjadogEntityWithKey entity, bool softDelete)
+    internal static string GeneratePaging(SqlGenerationContext sql)
     {
-        var st = entity.StringTokens;
-        var baseQuery = softDelete
-            ? $"SELECT COUNT(*) FROM {st.Models} WHERE IsDeleted = 0"
-            : $"SELECT COUNT(*) FROM {st.Models}";
-
-        var lines = GenerateFilterableQueryLines(baseQuery, softDelete);
-        return string.Join("\n        ", lines);
+        return sql.Provider == "sqlserver"
+            ? "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY"
+            : "LIMIT @PageSize OFFSET @Offset";
     }
 
     /// <summary>
-    /// Generates an UPDATE SQL statement for the entity.
+    /// Generates an UPDATE statement, or null when the entity has nothing but a key.
     /// </summary>
-    /// <param name="entity">The entity to generate the query for.</param>
-    /// <param name="sql">The SQL generation context with provider/feature flags.</param>
-    /// <returns>The UPDATE SQL statement.</returns>
-    internal static string GenerateUpdateQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
+    internal static string? GenerateUpdateQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
     {
-        var st = entity.StringTokens;
-        var properties = entity.Properties;
-        var entityKey = entity.Properties.GetEntityKey();
-
-        IndentedStringBuilder stringBuilder = new(0);
-
-        stringBuilder.Append($"UPDATE {st.Models} SET ");
-
-        var updateClauses = properties
-            .Where(p => !p.Value.IsKey)
-            .Select(p => $"{p.Key.UppercaseFirst()} = @{p.Key.UppercaseFirst()}")
+        var assignments = entity.Properties.FromKeys()
+            .Where(p => !p.IsKey)
+            .Select(p => $"{sql.Quote(p.PascalKey)} = @{p.PascalKey}")
             .ToList();
 
         if (sql.Auditing)
         {
-            updateClauses.Add($"UpdatedAt = {DatabaseProviderHelper.GetNowFunction(sql.Provider)}");
+            assignments.Add($"{sql.Quote("UpdatedAt")} = {DatabaseProviderHelper.GetNowFunction(sql.Provider)}");
         }
 
-        return stringBuilder
-            .Append(string.Join(", ", updateClauses))
-            .Append($" WHERE {entityKey.PascalKey} = @{entityKey.PascalKey}")
-            .ToString();
+        return assignments.Count == 0
+            ? null
+            : $"UPDATE {sql.Quote(entity.StringTokens.Models)} SET {string.Join(", ", assignments)}{GenerateKeyFilter(entity, sql)}";
     }
 
     /// <summary>
-    /// Generates a DELETE (or soft-delete UPDATE) SQL statement for the entity.
+    /// Generates a DELETE (or soft-delete UPDATE) statement.
     /// </summary>
-    /// <param name="entity">The entity to generate the query for.</param>
-    /// <param name="sql">The SQL generation context with provider/feature flags.</param>
-    /// <returns>The DELETE or UPDATE SQL statement.</returns>
     internal static string GenerateDeleteQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
     {
-        var st = entity.StringTokens;
-        var entityKey = entity.Properties.GetEntityKey();
-        return sql.SoftDelete
-            ? $"UPDATE {st.Models} SET IsDeleted = 1, DeletedAt = {DatabaseProviderHelper.GetNowFunction(sql.Provider)} WHERE {entityKey.PascalKey} = @{entityKey.PascalKey}"
-            : $"DELETE FROM {st.Models} WHERE {entityKey.PascalKey} = @{entityKey.PascalKey}";
+        var table = sql.Quote(entity.StringTokens.Models);
+        var statement = sql.SoftDelete
+            ? $"UPDATE {table} SET {sql.Quote("IsDeleted")} = 1, "
+                + $"{sql.Quote("DeletedAt")} = {DatabaseProviderHelper.GetNowFunction(sql.Provider)}"
+            : $"DELETE FROM {table}";
+
+        return statement + GenerateKeyFilter(entity, sql);
     }
 
-    private static List<string> GenerateFilterableQueryLines(string baseQuery, bool softDelete)
+    private static string GenerateKeyFilter(NinjadogEntityWithKey entity, SqlGenerationContext sql)
     {
-        var filterJoin = softDelete ? " AND " : " WHERE ";
-        return
-        [
-            $"var sql = \"{baseQuery}\";",
-            "if (!string.IsNullOrEmpty(whereClause))",
-            "{",
-            $"    sql += \"{filterJoin}\" + whereClause;",
-            "}",
-        ];
+        var key = entity.Properties.GetEntityKey().PascalKey;
+        var notDeleted = sql.SoftDelete ? $" AND {sql.Quote("IsDeleted")} = 0" : string.Empty;
+        return $" WHERE {sql.Quote(key)} = @{key}{notDeleted}";
     }
 }

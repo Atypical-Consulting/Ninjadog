@@ -13,7 +13,7 @@ public abstract class EndpointTemplateBase
     protected bool HasAuth { get; private set; }
 
     /// <summary>
-    /// Gets the optional API version number for versioned endpoints.
+    /// Gets the API version number when the URL carries it.
     /// </summary>
     protected int? ApiVersion { get; private set; }
 
@@ -32,6 +32,8 @@ public abstract class EndpointTemplateBase
     protected void CacheSettings(NinjadogSettings ninjadogSettings)
     {
         HasAuth = ninjadogSettings.Config.Auth is not null;
-        ApiVersion = ninjadogSettings.Config.Versioning?.DefaultVersion;
+        ApiVersion = ninjadogSettings.Config.Versioning is { IsUrlPath: true } versioning
+            ? versioning.DefaultVersion
+            : null;
     }
 }

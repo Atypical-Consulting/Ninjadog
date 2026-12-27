@@ -13,72 +13,46 @@ public class CrudWebApiExtensionsTemplate : NinjadogTemplate
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
-        var rootNamespace = ninjadogSettings.Config.RootNamespace;
-        var entities = ninjadogSettings.Entities.FromKeys();
-        var hasSeedData = entities.Any(e => e.SeedData is { Count: > 0 });
-        var hasAuth = ninjadogSettings.Config.Auth is not null;
-        var provider = ninjadogSettings.Config.DatabaseProvider;
-        var aot = ninjadogSettings.Config.Aot;
-        var versioning = ninjadogSettings.Config.Versioning;
-        var factoryClassName = GetFactoryClassName(provider);
-        var projectName = ninjadogSettings.Config.Name;
-        var projectVersion = ninjadogSettings.Config.Version;
-        var projectDescription = ninjadogSettings.Config.Description;
+        var config = ninjadogSettings.Config;
+        var rootNamespace = config.RootNamespace;
         const string fileName = "CrudWebApiExtensions.cs";
 
-        var content = aot
-            ? GenerateAotContent(rootNamespace, entities, hasSeedData, hasAuth, factoryClassName, versioning)
-            : GenerateStandardContent(rootNamespace, entities, hasSeedData, hasAuth, factoryClassName, projectName, projectVersion, projectDescription, versioning);
+        // OpenAPI and client generation need reflection, which Native AOT removes.
+        var aot = config.Aot;
 
-        return CreateNinjadogContentFile(fileName, content);
-    }
+        // FastEndpoints.Generator names its namespace after the assembly.
+        var modeUsings = aot
+            ? $"using {string.Concat(config.Name.Select(c => char.IsLetterOrDigit(c) || c == '.' ? c : '_'))}.CrudWebAPI;\n"
+            : """
+              using FastEndpoints.ClientGen;
+              using FastEndpoints.Swagger;
 
-    private static string GenerateStandardContent(
-        string rootNamespace,
-        List<NinjadogEntityWithKey> entities,
-        bool hasSeedData,
-        bool hasAuth,
-        string factoryClassName,
-        string projectName,
-        string projectVersion,
-        string projectDescription,
-        NinjadogVersioningConfiguration? versioning)
-    {
-        return
+              """;
+
+        var content =
             $$"""
 
               using Microsoft.AspNetCore.Diagnostics;
-              using Microsoft.AspNetCore.Mvc;
               using {{rootNamespace}}.Database;
               using {{rootNamespace}}.Repositories;
               using {{rootNamespace}}.Services;
-              {{GenerateAuthUsing(hasAuth, rootNamespace)}}using FastEndpoints;
-              using FastEndpoints.ClientGen;
-              using FastEndpoints.Swagger;
-              using FluentValidation;
+              using FastEndpoints;
+              {{modeUsings}}using FluentValidation;
+              {{DatabaseProviderHelper.GetConnectionFactoryDetails(config.DatabaseProvider).UsingDirective}}
+              using ProblemDetails = Microsoft.AspNetCore.Mvc.ProblemDetails;
 
               {{WriteFileScopedNamespace(rootNamespace)}}
 
               public static class NinjadogExtensions
               {
-                  private const string ProblemJsonContentType = "application/problem+json";
-
                   public static IServiceCollection AddNinjadog(
                       this IServiceCollection services,
                       ConfigurationManager config)
                   {
-                      services.AddFastEndpoints();
-                      services.SwaggerDocument(o =>
-                      {
-                          o.DocumentSettings = s =>
-                          {
-                              s.Title = "{{projectName}}";
-                              s.Version = "v{{projectVersion}}";
-                              s.Description = "{{projectDescription}}";
-                          };
-                      });
+              {{(aot ? GenerateAotServices() : GenerateServices(config))}}
 
-              {{GenerateConnectionAndDependencies(entities, hasSeedData, hasAuth, factoryClassName)}}
+              {{GenerateDependencies(ninjadogSettings)}}
+
                       return services;
                   }
 
@@ -87,198 +61,212 @@ public class CrudWebApiExtensionsTemplate : NinjadogTemplate
                       app.UseGlobalExceptionHandler();
                       app.UseDefaultFiles();
                       app.UseStaticFiles();
-              {{GenerateUseFastEndpoints(versioning)}}
-                      app.UseSwaggerGen();
-
-                      app.MapCSharpClientEndpoint("/cs-client", "version 1", s =>
-                      {
-                          s.ClassName = "ApiClient";
-                          s.CSharpGeneratorSettings.Namespace = "{{rootNamespace}}.Client";
-                      });
-
-                      app.MapTypeScriptClientEndpoint("/ts-client", "version 1", s =>
-                      {
-                          s.ClassName = "ApiClient";
-                          s.TypeScriptGeneratorSettings.Namespace = "{{rootNamespace}}.Client";
-                      });
-
+              {{GenerateHeaderVersioning(config.Versioning)}}{{GenerateUseFastEndpoints(config)}}
+              {{(aot ? string.Empty : GenerateUseOpenApi(rootNamespace))}}
                       return app;
                   }
 
-              {{GenerateGlobalExceptionHandler(aot: false)}}
+              {{GenerateGlobalExceptionHandler(config)}}
               }
               """;
+
+        return CreateNinjadogContentFile(fileName, content);
     }
 
-    private static string GenerateAotContent(
-        string rootNamespace, List<NinjadogEntityWithKey> entities, bool hasSeedData, bool hasAuth, string factoryClassName, NinjadogVersioningConfiguration? versioning)
+    private static string GenerateServices(NinjadogConfiguration config)
     {
-        return
-            $$"""
-
-              using System.Text.Json;
-              using Microsoft.AspNetCore.Diagnostics;
-              using Microsoft.AspNetCore.Mvc;
-              using {{rootNamespace}}.Database;
-              using {{rootNamespace}}.Repositories;
-              using {{rootNamespace}}.Services;
-              {{GenerateAuthUsing(hasAuth, rootNamespace)}}using FastEndpoints;
-              using FluentValidation;
-
-              {{WriteFileScopedNamespace(rootNamespace)}}
-
-              public static class NinjadogExtensions
-              {
-                  private const string ProblemJsonContentType = "application/problem+json";
-
-                  public static IServiceCollection AddNinjadog(
-                      this IServiceCollection services,
-                      ConfigurationManager config)
-                  {
-                      services.AddFastEndpoints(o =>
-                      {
-                          o.SerializerContext = AppJsonSerializerContext.Default;
-                      });
-
-              {{GenerateConnectionAndDependencies(entities, hasSeedData, hasAuth, factoryClassName)}}
-                      return services;
-                  }
-
-                  public static WebApplication UseNinjadog(this WebApplication app)
-                  {
-                      app.UseGlobalExceptionHandler();
-              {{GenerateUseFastEndpoints(versioning)}}
-
-                      return app;
-                  }
-
-              {{GenerateGlobalExceptionHandler(aot: true)}}
-              }
-              """;
-    }
-
-    private static string GenerateAuthUsing(bool hasAuth, string rootNamespace)
-    {
-        return hasAuth
-            ? $"using {rootNamespace}.Auth;\n"
+        // FastEndpoints leaves versioned endpoints out of the document unless told otherwise.
+        var maxVersion = config.Versioning is { IsUrlPath: true } versioning
+            ? $"\n            o.MaxEndpointVersion = {versioning.DefaultVersion};"
             : string.Empty;
+
+        return $$"""
+                         services.AddFastEndpoints();
+                         services.SwaggerDocument(o =>
+                         {{{maxVersion}}
+                             o.EnableJWTBearerAuth = {{(config.Auth is null ? "false" : "true")}};
+                             o.DocumentSettings = s =>
+                             {
+                                 s.DocumentName = "v1";
+                                 s.Title = {{CSharp.Literal(config.Name)}};
+                                 s.Version = {{CSharp.Literal($"v{config.Version}")}};
+                                 s.Description = {{CSharp.Literal(config.Description)}};
+                             };
+                         });
+                 """;
     }
 
-    private static string GenerateConnectionAndDependencies(
-        List<NinjadogEntityWithKey> entities, bool hasSeedData, bool hasAuth, string factoryClassName)
+    private static string GenerateAotServices()
     {
-        IndentedStringBuilder sb = new(2);
-
-        sb.AppendLine("var connectionString =")
-            .AppendLine("    config.GetValue<string>(\"Database:ConnectionString\")")
-            .AppendLine("    ?? throw new InvalidOperationException(\"Database:ConnectionString is not configured.\");")
-            .AppendLine()
-            .AppendLine($"services.AddSingleton<IDbConnectionFactory>(_ => new {factoryClassName}(connectionString));")
-            .AppendLine("services.AddSingleton<DatabaseInitializer>();");
-
-        if (hasSeedData)
-        {
-            sb.AppendLine("services.AddSingleton<DatabaseSeeder>();");
-        }
-
-        if (hasAuth)
-        {
-            sb.AppendLine("services.AddSingleton<ITokenService, TokenService>();")
-                .AppendLine("services.AddScoped<IUserRepository, UserRepository>();")
-                .AppendLine("services.AddSingleton<UserInitializer>();");
-        }
-
-        foreach (var st in entities.Select(model => model.StringTokens))
-        {
-            sb.AppendLine($"services.AddScoped<{st.InterfaceModelRepository}, {st.ClassModelRepository}>();")
-                .AppendLine($"services.AddScoped<{st.InterfaceModelService}, {st.ClassModelService}>();");
-        }
-
-        return sb.ToString();
+        return """
+                       services.AddFastEndpoints(DiscoveredTypes.All);
+                       services.ConfigureHttpJsonOptions(o =>
+                           o.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default));
+               """;
     }
 
-    private static string GenerateGlobalExceptionHandler(bool aot)
+    private static string GenerateUseOpenApi(string rootNamespace)
     {
-        var writeAsJsonCall = aot
-            ? "await ctx.Response.WriteAsJsonAsync(problemDetails, AppJsonSerializerContext.Default.ProblemDetails, ctx.RequestAborted);"
-            : "await ctx.Response.WriteAsJsonAsync(problemDetails, ctx.RequestAborted);";
+        var client = CSharp.Literal($"{rootNamespace}.Client");
+
+        return $$"""
+                         app.UseSwaggerGen();
+
+                         app.MapCSharpClientEndpoint("/cs-client", "v1", s =>
+                         {
+                             s.ClassName = "ApiClient";
+                             s.CSharpGeneratorSettings.Namespace = {{client}};
+                         });
+
+                         app.MapTypeScriptClientEndpoint("/ts-client", "v1", s =>
+                         {
+                             s.ClassName = "ApiClient";
+                             s.TypeScriptGeneratorSettings.Namespace = {{client}};
+                         });
+
+                 """;
+    }
+
+    private static string GenerateDependencies(NinjadogSettings settings)
+    {
+        var factory = DatabaseProviderHelper.GetConnectionFactoryDetails(settings.Config.DatabaseProvider).ClassName;
+        var entities = settings.Entities.FromKeys();
+
+        var lines = new List<string>
+        {
+            "var connectionString = config[\"Database:ConnectionString\"]",
+            "    ?? throw new InvalidOperationException(\"Database:ConnectionString is not configured.\");",
+            string.Empty,
+            $"services.AddSingleton<IDbConnectionFactory>(_ => new {factory}(connectionString));",
+            "services.AddSingleton<DatabaseInitializer>();"
+        };
+
+        if (entities.Exists(e => e.SeedData is { Count: > 0 }))
+        {
+            lines.Add("services.AddSingleton<DatabaseSeeder>();");
+        }
+
+        if (settings.Config.Auth is not null)
+        {
+            // Qualified, because an entity named User or Token has the same interfaces.
+            lines.Add("services.AddSingleton<Auth.ITokenService, Auth.TokenService>();");
+            lines.Add("services.AddScoped<Auth.IUserRepository, Auth.UserRepository>();");
+            lines.Add("services.AddSingleton<Auth.UserInitializer>();");
+        }
+
+        foreach (var st in entities.Select(e => e.StringTokens))
+        {
+            lines.Add($"services.AddScoped<{st.InterfaceModelRepository}, {st.ClassModelRepository}>();");
+            lines.Add($"services.AddScoped<{st.InterfaceModelService}, {st.ClassModelService}>();");
+        }
+
+        return string.Join("\n", lines.Select(l => l.Length == 0 ? l : $"        {l}"));
+    }
+
+    private static string GenerateGlobalExceptionHandler(NinjadogConfiguration config)
+    {
+        var options = config.Aot ? "AppJsonSerializerContext.Default.ProblemDetails" : "options: null";
+        var conflict = DatabaseProviderHelper.GetConflictPattern(config.DatabaseProvider);
 
         return
             $$"""
-                  private static WebApplication UseGlobalExceptionHandler(this WebApplication app)
+                  private static void UseGlobalExceptionHandler(this WebApplication app)
                   {
-                      app.UseExceptionHandler(errApp =>
+                      app.UseExceptionHandler(new ExceptionHandlerOptions
                       {
-                          errApp.Run(async ctx =>
+                          // A conflict is the fault of the client: no stack trace in the log
+                          SuppressDiagnosticsCallback = ctx => ctx.Exception is {{conflict}},
+                          ExceptionHandler = async ctx =>
                           {
-                              var exHandlerFeature = ctx.Features.Get<IExceptionHandlerFeature>();
-                              var error = exHandlerFeature?.Error;
-
-                              int statusCode;
-                              Microsoft.AspNetCore.Mvc.ProblemDetails problemDetails;
-
-                              if (error is ValidationException validationException)
+                              var problem = ctx.Features.Get<IExceptionHandlerFeature>()?.Error switch
                               {
-                                  statusCode = StatusCodes.Status400BadRequest;
-                                  problemDetails = new Microsoft.AspNetCore.Mvc.ProblemDetails
+                                  ValidationException ex => new ProblemDetails
                                   {
-                                      Status = statusCode,
+                                      Status = StatusCodes.Status400BadRequest,
                                       Title = "One or more validation errors occurred.",
                                       Type = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                                       Detail = "See the errors property for details.",
                                       Extensions =
                                       {
-                                          ["errors"] = validationException.Errors
+                                          ["errors"] = ex.Errors
                                               .GroupBy(f => f.PropertyName)
-                                              .ToDictionary(
-                                                  g => g.Key,
-                                                  g => g.Select(f => f.ErrorMessage).ToArray())
+                                              .ToDictionary(g => g.Key, g => g.Select(f => f.ErrorMessage).ToArray())
                                       }
-                                  };
-                              }
-                              else
-                              {
-                                  statusCode = StatusCodes.Status500InternalServerError;
-                                  problemDetails = new Microsoft.AspNetCore.Mvc.ProblemDetails
+                                  },
+                                  {{conflict}} => new ProblemDetails
                                   {
-                                      Status = statusCode,
+                                      Status = StatusCodes.Status409Conflict,
+                                      Title = "The request conflicts with existing data.",
+                                      Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                                      Detail = "The record already exists, or its relation to another record would break."
+                                  },
+                                  _ => new ProblemDetails
+                                  {
+                                      Status = StatusCodes.Status500InternalServerError,
                                       Title = "An unexpected error occurred.",
                                       Type = "https://tools.ietf.org/html/rfc9110#section-15.6.1"
-                                  };
-                              }
+                                  }
+                              };
 
-                              ctx.Response.StatusCode = statusCode;
-                              ctx.Response.ContentType = ProblemJsonContentType;
-                              {{writeAsJsonCall}}
-                          });
+                              ctx.Response.StatusCode = problem.Status!.Value;
+                              await ctx.Response.WriteAsJsonAsync(
+                                  problem, {{options}}, "application/problem+json", ctx.RequestAborted);
+                          }
                       });
-
-                      return app;
                   }
               """;
     }
 
-    private static string GenerateUseFastEndpoints(NinjadogVersioningConfiguration? versioning)
+    private static string GenerateHeaderVersioning(NinjadogVersioningConfiguration? versioning)
     {
-        if (versioning is null)
+        if (versioning is null or { IsUrlPath: true })
         {
-            return "        app.UseFastEndpoints();";
+            return string.Empty;
         }
 
-        var prepend = versioning.IsUrlPath ? "true" : "false";
+        var header = CSharp.Literal(versioning.HeaderName);
 
         return $$"""
-                     app.UseFastEndpoints(c =>
-                     {
-                         c.Versioning.Prefix = "{{versioning.Prefix}}";
-                         c.Versioning.DefaultVersion = {{versioning.DefaultVersion}};
-                         c.Versioning.PrependToRoute = {{prepend}};
-                     });
-             """;
+                         app.Use(async (ctx, next) =>
+                         {
+                             // This API has one version: accept it, or no version at all
+                             var version = ctx.Request.Headers[{{header}}].ToString();
+                             if (version is not ("" or "{{versioning.DefaultVersion}}"))
+                             {
+                                 ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                                 return;
+                             }
+
+                             await next(ctx);
+                         });
+
+                 """;
     }
 
-    private static string GetFactoryClassName(string provider)
+    private static string GenerateUseFastEndpoints(NinjadogConfiguration config)
     {
-        return DatabaseProviderHelper.GetConnectionFactoryDetails(provider).ClassName;
+        var lines = new List<string>();
+
+        if (config.Versioning is { IsUrlPath: true } versioning)
+        {
+            lines.Add($"c.Versioning.Prefix = {CSharp.Literal(versioning.Prefix)};");
+            lines.Add("c.Versioning.PrependToRoute = true;");
+        }
+
+        if (config.Aot)
+        {
+            var assembly = new string([.. $"{config.Name}CrudWebAPI".Where(char.IsAsciiLetterOrDigit)]);
+            lines.Add("c.Serializer.Options.TypeInfoResolverChain.Insert(0, AppJsonSerializerContext.Default);");
+            lines.Add($"c.Binding.ReflectionCache.AddFrom{assembly}();");
+        }
+
+        return lines.Count == 0
+            ? "        app.UseFastEndpoints();"
+            : $$"""
+                        app.UseFastEndpoints(c =>
+                        {
+                            {{string.Join("\n            ", lines)}}
+                        });
+                """;
     }
 }

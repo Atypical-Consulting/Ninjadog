@@ -21,7 +21,7 @@ public partial class DeleteOrderEndpoint(IOrderService orderService)
 {
     public override void Configure()
     {
-        Delete("/orders/{id:int}");
+        Delete("/orders/{orderId:int}");
         AllowAnonymous();
     }
 

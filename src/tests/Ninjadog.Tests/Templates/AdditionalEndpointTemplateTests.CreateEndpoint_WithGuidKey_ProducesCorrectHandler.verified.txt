@@ -35,6 +35,7 @@ public partial class CreateTodoItemEndpoint(ITodoItemService todoItemService)
 
         var todoItemResponse = todoItem.ToTodoItemResponse();
         await Send.CreatedAtAsync<GetTodoItemEndpoint>(
-            new { Id = todoItem.Id }, todoItemResponse, generateAbsoluteUrl: true, cancellation: ct);
+            new RouteValueDictionary { ["id"] = todoItem.Id },
+            todoItemResponse, generateAbsoluteUrl: true, cancellation: ct);
     }
 }

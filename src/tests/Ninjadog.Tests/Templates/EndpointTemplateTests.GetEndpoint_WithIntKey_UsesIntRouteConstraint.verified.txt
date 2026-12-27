@@ -23,7 +23,7 @@ public partial class GetOrderEndpoint(IOrderService orderService)
 {
     public override void Configure()
     {
-        Get("/orders/{id:int}");
+        Get("/orders/{orderId:int}");
         AllowAnonymous();
     }
 

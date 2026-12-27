@@ -2,8 +2,7 @@ namespace Ninjadog.Templates.CrudWebAPI.Template;
 
 /// <summary>
 /// This template generates the AppJsonSerializerContext.cs file for Native AOT support.
-/// It produces a System.Text.Json source-generated serializer context with [JsonSerializable]
-/// attributes for all Request, Response, and DTO types.
+/// It lists every type that the API reads or writes as JSON.
 /// </summary>
 public sealed class JsonSerializerContextTemplate : NinjadogTemplate
 {
@@ -19,48 +18,49 @@ public sealed class JsonSerializerContextTemplate : NinjadogTemplate
         }
 
         var rootNamespace = ninjadogSettings.Config.RootNamespace;
-        var entities = ninjadogSettings.Entities.FromKeys();
         const string fileName = "AppJsonSerializerContext.cs";
+
+        var types = new List<string>
+        {
+            "FastEndpoints.ErrorResponse",
+            "Microsoft.AspNetCore.Mvc.ProblemDetails",
+            "Dictionary<string, string>",
+            "Dictionary<string, string[]>"
+        };
+
+        foreach (var st in ninjadogSettings.Entities.FromKeys().Select(e => e.StringTokens))
+        {
+            types.AddRange(
+            [
+                st.ClassCreateModelRequest,
+                st.ClassUpdateModelRequest,
+                st.ClassGetModelRequest,
+                st.ClassDeleteModelRequest,
+                st.ClassModelResponse,
+                st.ClassGetAllModelsResponse
+            ]);
+        }
+
+        if (ninjadogSettings.Config.Auth is not null)
+        {
+            types.AddRange(["Auth.LoginRequest", "Auth.LoginResponse", "Auth.RegisterRequest", "Auth.RegisterResponse"]);
+        }
 
         var content =
             $$"""
 
+              using System.Text.Json;
               using System.Text.Json.Serialization;
-              using {{rootNamespace}}.Contracts.Data;
               using {{rootNamespace}}.Contracts.Requests;
               using {{rootNamespace}}.Contracts.Responses;
-              using {{rootNamespace}}.Domain;
 
               {{WriteFileScopedNamespace(rootNamespace)}}
 
-              [JsonSourceGenerationOptions(
-                  PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-                  DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-              {{GenerateSerializableAttributes(entities)}}
+              [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+              {{string.Join("\n", types.Select(t => $"[JsonSerializable(typeof({t}))]"))}}
               public sealed partial class AppJsonSerializerContext : JsonSerializerContext;
               """;
 
         return CreateNinjadogContentFile(fileName, content);
-    }
-
-    private static string GenerateSerializableAttributes(List<NinjadogEntityWithKey> entities)
-    {
-        var lines = new List<string>((entities.Count * 6) + 1)
-        {
-            "[JsonSerializable(typeof(ErrorResponse))]"
-        };
-
-        foreach (var entity in entities)
-        {
-            var st = entity.StringTokens;
-            lines.Add($"[JsonSerializable(typeof({st.Model}))]");
-            lines.Add($"[JsonSerializable(typeof({st.ClassModelDto}))]");
-            lines.Add($"[JsonSerializable(typeof({st.ClassCreateModelRequest}))]");
-            lines.Add($"[JsonSerializable(typeof({st.ClassUpdateModelRequest}))]");
-            lines.Add($"[JsonSerializable(typeof({st.ClassModelResponse}))]");
-            lines.Add($"[JsonSerializable(typeof({st.ClassGetAllModelsResponse}))]");
-        }
-
-        return string.Join("\n", lines);
     }
 }

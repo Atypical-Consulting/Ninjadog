@@ -21,7 +21,7 @@ using FastEndpoints;
 
 namespace RestaurantBooking.CrudWebApi.Endpoints;
 
-public partial class GetBookingsByCustomerEndpoint(IBookingService bookingService)
+public partial class GetBookingsByCustomerEndpoint(ICustomerService customerService, IBookingService bookingService)
     : EndpointWithoutRequest<GetAllBookingsResponse>
 {
     public override void Configure()
@@ -32,11 +32,18 @@ public partial class GetBookingsByCustomerEndpoint(IBookingService bookingServic
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var customerId = Route<string>("customerId");
-        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
-        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? ps : 10;
+        var customerId = Route<Guid>("customerId");
+        if (await customerService.GetAsync(customerId) is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
 
-        var (bookings, totalCount) = await bookingService.GetAllAsync(page, pageSize);
+        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
+        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? Math.Min(ps, 100) : 10;
+
+        var (bookings, totalCount) = await bookingService.GetAllAsync(
+            page, pageSize, new Dictionary<string, object> { ["CustomerId"] = customerId });
         var bookingsResponse = bookings.ToBookingsResponse(page, pageSize, totalCount);
         await Send.OkAsync(bookingsResponse, ct);
     }

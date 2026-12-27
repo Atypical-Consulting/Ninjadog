@@ -27,7 +27,7 @@ public sealed class CreateRequestTemplate
               /// </summary>
               public partial class {{st.ClassCreateModelRequest}}
               {
-              {{entity.GenerateMemberProperties(excludeAutoKey: true)}}
+              {{EntityCode.GenerateRequestProperties(entity, includeKey: entity.HasClientKey())}}
               }
               """;
 

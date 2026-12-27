@@ -22,8 +22,22 @@ public class IndexPageTemplate : NinjadogTemplate
             entities.Select(e =>
             {
                 var st = e.StringTokens;
-                return $"                    <li><a href=\"{st.ModelEndpoint}\">{st.ModelsHumanized}</a> &mdash; <code>{st.ModelEndpoint}</code></li>";
+                var url = CSharp.Html(EntityCode.GetUrl(st.ModelEndpoint, config.Versioning));
+                return $"                    <li><a href=\"{url}\">{st.ModelsHumanized}</a> &mdash; <code>{url}</code></li>";
             }));
+
+        // A Native AOT application has no OpenAPI document.
+        var links = config.Aot
+            ? string.Empty
+            : """
+                      <div class="links">
+                          <a href="/swagger">Swagger UI</a>
+                          <a href="/swagger/v1/swagger.json">OpenAPI Spec</a>
+                          <a href="/cs-client">C# Client</a>
+                          <a href="/ts-client">TypeScript Client</a>
+                      </div>
+
+              """;
 
         var content =
             $$"""
@@ -32,7 +46,7 @@ public class IndexPageTemplate : NinjadogTemplate
               <head>
                   <meta charset="utf-8" />
                   <meta name="viewport" content="width=device-width, initial-scale=1" />
-                  <title>{{config.Name}}</title>
+                  <title>{{CSharp.Html(config.Name)}}</title>
                   <style>
                       * { margin: 0; padding: 0; box-sizing: border-box; }
                       body {
@@ -97,17 +111,11 @@ public class IndexPageTemplate : NinjadogTemplate
               </head>
               <body>
                   <div class="container">
-                      <h1>{{config.Name}}</h1>
-                      <p class="version">v{{config.Version}}</p>
-                      <p class="description">{{config.Description}}</p>
+                      <h1>{{CSharp.Html(config.Name)}}</h1>
+                      <p class="version">v{{CSharp.Html(config.Version)}}</p>
+                      <p class="description">{{CSharp.Html(config.Description)}}</p>
 
-                      <div class="links">
-                          <a href="/swagger">Swagger UI</a>
-                          <a href="/swagger/v1/swagger.json">OpenAPI Spec</a>
-                          <a href="/cs-client">C# Client</a>
-                          <a href="/ts-client">TypeScript Client</a>
-                      </div>
-
+              {{links}}
                       <div class="endpoints">
                           <h2>Endpoints</h2>
                           <ul>

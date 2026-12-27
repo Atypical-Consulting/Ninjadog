@@ -19,7 +19,7 @@ namespace TestApp.Api.Auth;
 
 public class TokenService(IConfiguration config) : ITokenService
 {
-    public string GenerateToken(string userId, string email, IEnumerable<string> roles)
+    public (string Token, DateTime ExpiresAt) GenerateToken(string userId, string email, IEnumerable<string> roles)
     {
         var secret = config["Jwt:Secret"]
             ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
@@ -44,13 +44,14 @@ public class TokenService(IConfiguration config) : ITokenService
             claims.Add(new Claim(ClaimTypes.Role, role));
         }
 
+        var expiresAt = DateTime.UtcNow.AddMinutes(expirationMinutes);
         var token = new JwtSecurityToken(
             issuer: issuer,
             audience: audience,
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(expirationMinutes),
+            expires: expiresAt,
             signingCredentials: credentials);
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
     }
 }

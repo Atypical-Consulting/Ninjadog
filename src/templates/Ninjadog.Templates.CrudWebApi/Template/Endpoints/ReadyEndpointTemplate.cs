@@ -27,7 +27,7 @@ public sealed class ReadyEndpointTemplate
               {{WriteFileScopedNamespace(ns)}}
 
               public sealed class ReadyEndpoint(IDbConnectionFactory connectionFactory)
-                  : EndpointWithoutRequest
+                  : EndpointWithoutRequest<Dictionary<string, string>>
               {
                   public override void Configure()
                   {
@@ -40,8 +40,7 @@ public sealed class ReadyEndpointTemplate
                       try
                       {
                           using var connection = await connectionFactory.CreateConnectionAsync();
-                          HttpContext.Response.StatusCode = 200;
-                          await HttpContext.Response.WriteAsJsonAsync(new { Status = "Ready" }, ct);
+                          await Send.OkAsync(new Dictionary<string, string> { ["status"] = "Ready" }, ct);
                       }
                       catch (Exception) when (ct.IsCancellationRequested is false)
                       {

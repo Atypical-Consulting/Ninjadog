@@ -23,5 +23,6 @@ public partial class DeleteTodoItemSummary : Summary<DeleteTodoItemEndpoint>
         Description = "Delete a todo item in the system";
         Response(204, "The todo item was deleted successfully");
         Response(404, "The todo item was not found in the system");
+        Response(409, "Other records still reference the todo item");
     }
 }

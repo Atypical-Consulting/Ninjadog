@@ -16,19 +16,19 @@ namespace TestApp.Api.Repositories;
 
 public partial interface IOrderRepository
 {
-    Task<bool> CreateAsync(OrderDto order);
+    Task<bool> CreateAsync(OrderDto orderDto);
 
-    Task<OrderDto?> GetAsync(Int32 id);
+    Task<OrderDto?> GetAsync(int id);
 
     Task<IEnumerable<OrderDto>> GetAllAsync(
         int page, int pageSize,
-        Dictionary<string, string>? filters = null,
+        Dictionary<string, object>? filters = null,
         string? sortBy = null,
         bool sortDescending = false);
 
-    Task<int> CountAsync(Dictionary<string, string>? filters = null);
+    Task<int> CountAsync(Dictionary<string, object>? filters = null);
 
-    Task<bool> UpdateAsync(OrderDto order);
+    Task<bool> UpdateAsync(OrderDto orderDto);
 
-    Task<bool> DeleteAsync(Int32 id);
+    Task<bool> DeleteAsync(int id);
 }

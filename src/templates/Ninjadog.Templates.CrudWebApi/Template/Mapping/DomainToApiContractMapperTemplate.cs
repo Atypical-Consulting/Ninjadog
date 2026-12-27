@@ -30,7 +30,7 @@ public sealed class DomainToApiContractMapperTemplate
     private static string GenerateToModelResponseMethods(NinjadogEntityWithKey entity)
     {
         var st = entity.StringTokens;
-        var properties = PropertyMappingGenerator.GenerateFromDomainMappings(entity, st.VarModel, 3);
+        var properties = PropertyMappingGenerator.Generate(entity, st.VarModel, 12);
 
         return $$"""
 
@@ -47,7 +47,7 @@ public sealed class DomainToApiContractMapperTemplate
     private static string GenerateToModelsResponseMethods(NinjadogEntityWithKey entity)
     {
         var st = entity.StringTokens;
-        var properties = PropertyMappingGenerator.GenerateFromDomainMappings(entity, "x", 4);
+        var properties = PropertyMappingGenerator.Generate(entity, "x", 16);
 
         return $$"""
 

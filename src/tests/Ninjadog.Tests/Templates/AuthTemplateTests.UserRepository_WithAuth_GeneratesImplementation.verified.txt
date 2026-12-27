@@ -21,7 +21,7 @@ public class UserRepository(IDbConnectionFactory connectionFactory) : IUserRepos
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
         return await connection.QuerySingleOrDefaultAsync<User>(
-            "SELECT Id, Email, PasswordHash, Roles, CreatedAt FROM Users WHERE Email = @Email LIMIT 1",
+            "SELECT [Id], [Email], [PasswordHash], [Roles], [CreatedAt] FROM [Users] WHERE [Email] = @Email",
             new { Email = email });
     }
 
@@ -29,7 +29,7 @@ public class UserRepository(IDbConnectionFactory connectionFactory) : IUserRepos
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
         return await connection.ExecuteScalarAsync<bool>(
-            "SELECT COUNT(1) FROM Users WHERE Email = @Email",
+            "SELECT COUNT(*) FROM [Users] WHERE [Email] = @Email",
             new { Email = email });
     }
 
@@ -37,7 +37,7 @@ public class UserRepository(IDbConnectionFactory connectionFactory) : IUserRepos
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
         await connection.ExecuteAsync(
-            "INSERT INTO Users (Id, Email, PasswordHash, Roles, CreatedAt) VALUES (@Id, @Email, @PasswordHash, @Roles, @CreatedAt)",
+            "INSERT INTO [Users] ([Id], [Email], [PasswordHash], [Roles], [CreatedAt]) VALUES (@Id, @Email, @PasswordHash, @Roles, @CreatedAt)",
             user);
     }
 }

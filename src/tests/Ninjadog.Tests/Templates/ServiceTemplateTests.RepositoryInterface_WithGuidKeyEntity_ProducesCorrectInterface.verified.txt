@@ -16,19 +16,19 @@ namespace TestApp.Api.Repositories;
 
 public partial interface ITodoItemRepository
 {
-    Task<bool> CreateAsync(TodoItemDto todoItem);
+    Task<bool> CreateAsync(TodoItemDto todoItemDto);
 
     Task<TodoItemDto?> GetAsync(Guid id);
 
     Task<IEnumerable<TodoItemDto>> GetAllAsync(
         int page, int pageSize,
-        Dictionary<string, string>? filters = null,
+        Dictionary<string, object>? filters = null,
         string? sortBy = null,
         bool sortDescending = false);
 
-    Task<int> CountAsync(Dictionary<string, string>? filters = null);
+    Task<int> CountAsync(Dictionary<string, object>? filters = null);
 
-    Task<bool> UpdateAsync(TodoItemDto todoItem);
+    Task<bool> UpdateAsync(TodoItemDto todoItemDto);
 
     Task<bool> DeleteAsync(Guid id);
 }

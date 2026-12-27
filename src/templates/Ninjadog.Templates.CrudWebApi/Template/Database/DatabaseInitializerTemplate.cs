@@ -1,7 +1,7 @@
 namespace Ninjadog.Templates.CrudWebAPI.Template.Database;
 
 /// <summary>
-/// This template generates the DatabaseInitializer class.
+/// This template generates the database initializer for the entities.
 /// </summary>
 public sealed class DatabaseInitializerTemplate
     : NinjadogTemplate
@@ -12,14 +12,16 @@ public sealed class DatabaseInitializerTemplate
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
-        var rootNamespace = ninjadogSettings.Config.RootNamespace;
-        var entities = ninjadogSettings.Entities.FromKeys();
-        var enumNames = ninjadogSettings.Enums?.Keys.ToHashSet();
-        var softDelete = ninjadogSettings.Config.SoftDelete;
-        var auditing = ninjadogSettings.Config.Auditing;
-        var provider = ninjadogSettings.Config.DatabaseProvider;
-        var ns = $"{rootNamespace}.Database";
+        var config = ninjadogSettings.Config;
+        var entities = ninjadogSettings.Entities.FromKeys().ParentsFirst();
+        var ns = $"{config.RootNamespace}.Database";
         const string fileName = "DatabaseInitializer.cs";
+
+        var ensureDatabase = config.DatabaseProvider == "sqlite"
+            ? string.Empty
+            : "await connectionFactory.EnsureDatabaseAsync();\n        ";
+
+        var statements = string.Join("\n\n", entities.Select(e => GenerateCreateTable(e, entities, config)));
 
         var content =
             $$"""
@@ -27,13 +29,14 @@ public sealed class DatabaseInitializerTemplate
               using Dapper;
 
               {{WriteFileScopedNamespace(ns)}}
-
+              {{(config.Aot ? "\n[DapperAot]" : string.Empty)}}
               public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
               {
                   public async Task InitializeAsync()
                   {
-                      using var connection = await connectionFactory.CreateConnectionAsync();
-                      {{GenerateCreateTableSqlQueries(entities, enumNames, softDelete, auditing, provider)}}
+                      {{ensureDatabase}}using var connection = await connectionFactory.CreateConnectionAsync();
+
+              {{statements}}
                   }
               }
               """;
@@ -41,140 +44,64 @@ public sealed class DatabaseInitializerTemplate
         return CreateNinjadogContentFile(fileName, content);
     }
 
-    private static string GenerateCreateTableSqlQueries(List<NinjadogEntityWithKey> entities, HashSet<string>? enumNames, bool softDelete, bool auditing, string provider)
+    private static string GenerateCreateTable(
+        NinjadogEntityWithKey entity, List<NinjadogEntityWithKey> entities, NinjadogConfiguration config)
     {
-        IndentedStringBuilder stringBuilder = new(2);
+        var provider = config.DatabaseProvider;
+        var parents = entity.GetParents(entities);
+        var createTable = DatabaseProviderHelper.GetCreateTable(entity.StringTokens.Models, provider);
 
-        foreach (var entity in entities)
-        {
-            stringBuilder
-                .AppendLine()
-                .AppendLine($"await connection.ExecuteAsync(@\"{GenerateSqlCreateTableQuery(entity, entities, enumNames, softDelete, auditing, provider)}\");");
-        }
-
-        return stringBuilder.ToString();
-    }
-
-    private static string GenerateSqlCreateTableQuery(NinjadogEntityWithKey entity, List<NinjadogEntityWithKey> allEntities, HashSet<string>? enumNames, bool softDelete, bool auditing, string provider)
-    {
-        var st = entity.StringTokens;
-        var entityKey = entity.Properties.GetEntityKey();
-        var fkConstraints = GetForeignKeyConstraints(entity, allEntities);
-        IndentedStringBuilder stringBuilder = new(0);
-
-        stringBuilder
-            .AppendLine($"CREATE TABLE IF NOT EXISTS {st.Models} (")
-            .IncrementIndent().IncrementIndent().IncrementIndent()
-            .AppendLine($"{entityKey.PascalKey} {MapToDbType(entityKey.Type, provider, enumNames)} PRIMARY KEY,");
-
-        var nonKeyProperties = entity.Properties
-            .Where(p => !p.Value.IsKey)
+        var lines = entity.Properties.FromKeys()
+            .Select(p => GenerateColumn(p, p.IsKey || parents.Any(x => x.ForeignKey.Key == p.Key), provider))
             .ToList();
 
-        for (var i = 0; i < nonKeyProperties.Count; i++)
-        {
-            var p = nonKeyProperties[i];
-            var isLast = i == nonKeyProperties.Count - 1;
-            var needsComma = !isLast || softDelete || auditing || fkConstraints.Count > 0;
-            var nullConstraint = p.Value.Required ? " NOT NULL" : string.Empty;
+        var dateTimeType = DatabaseProviderHelper.MapToDbType("DateTime", provider);
 
-            if (needsComma)
-            {
-                stringBuilder.AppendLine($"{p.Key.UppercaseFirst()} {MapToDbType(p.Value.Type, provider, enumNames)}{nullConstraint},");
-            }
-            else
-            {
-                stringBuilder.Append($"{p.Key.UppercaseFirst()} {MapToDbType(p.Value.Type, provider, enumNames)}{nullConstraint})");
-            }
+        if (config.SoftDelete)
+        {
+            lines.Add($"{Quote("IsDeleted")} INTEGER NOT NULL DEFAULT 0");
+            lines.Add($"{Quote("DeletedAt")} {dateTimeType}");
         }
 
-        if (softDelete)
+        if (config.Auditing)
         {
-            var needsComma = auditing || fkConstraints.Count > 0;
-            stringBuilder
-                .AppendLine("IsDeleted INTEGER NOT NULL DEFAULT 0,")
-                .Append(needsComma ? "DeletedAt TEXT," : "DeletedAt TEXT)");
-            if (needsComma)
-            {
-                stringBuilder.AppendLine();
-            }
+            lines.Add($"{Quote("CreatedAt")} {dateTimeType} NOT NULL");
+            lines.Add($"{Quote("UpdatedAt")} {dateTimeType}");
         }
 
-        if (auditing)
-        {
-            var needsComma = fkConstraints.Count > 0;
-            stringBuilder
-                .AppendLine("CreatedAt TEXT NOT NULL,");
-            if (needsComma)
-            {
-                stringBuilder.AppendLine("UpdatedAt TEXT,");
-            }
-            else
-            {
-                stringBuilder.Append("UpdatedAt TEXT)");
-            }
-        }
+        lines.AddRange(parents.Select(x =>
+            $"FOREIGN KEY ({Quote(x.ForeignKey.PascalKey)}) REFERENCES "
+            + $"{Quote(x.Parent.StringTokens.Models)} ({Quote(x.Parent.Properties.GetEntityKey().PascalKey)})"));
 
-        for (var i = 0; i < fkConstraints.Count; i++)
-        {
-            var (fkColumn, parentTable, parentPk) = fkConstraints[i];
-            var isLast = i == fkConstraints.Count - 1;
-            var constraint = $"FOREIGN KEY ({fkColumn}) REFERENCES {parentTable}({parentPk})";
+        return $""""
+                        await connection.ExecuteAsync(
+                            """
+                            {createTable} (
+                                {string.Join(",\n                ", lines)}
+                            )
+                            """);
+                """";
 
-            if (isLast)
-            {
-                stringBuilder.Append($"{constraint})");
-            }
-            else
-            {
-                stringBuilder.AppendLine($"{constraint},");
-            }
-        }
-
-        return stringBuilder.ToString();
+        string Quote(string name) => DatabaseProviderHelper.Quote(name, provider);
     }
 
-    private static List<(string FkColumn, string ParentTable, string ParentPk)> GetForeignKeyConstraints(
-        NinjadogEntityWithKey entity, List<NinjadogEntityWithKey> allEntities)
+    private static string GenerateColumn(NinjadogEntityPropertyWithKey p, bool indexed, string provider)
     {
-        var constraints = new List<(string FkColumn, string ParentTable, string ParentPk)>();
+        var column = $"{DatabaseProviderHelper.Quote(p.PascalKey, provider)} {DatabaseProviderHelper.MapToDbType(p.Type, provider, indexed)}";
 
-        foreach (var potentialParent in allEntities)
+        if (!p.IsKey)
         {
-            if (potentialParent.Relationships == null)
-            {
-                continue;
-            }
-
-            foreach (var (_, relationship) in potentialParent.Relationships)
-            {
-                if (relationship.RelatedEntity != entity.Key)
-                {
-                    continue;
-                }
-
-                if (relationship.RelationshipType is not (NinjadogEntityRelationshipType.OneToMany or NinjadogEntityRelationshipType.OneToOne))
-                {
-                    continue;
-                }
-
-                var parentPk = potentialParent.Properties.GetEntityKey();
-                var fkColumnName = parentPk.Key == "Id"
-                    ? $"{potentialParent.Key}Id"
-                    : parentPk.Key;
-
-                if (entity.Properties.ContainsKey(fkColumnName))
-                {
-                    constraints.Add((fkColumnName.UppercaseFirst(), potentialParent.StringTokens.Models, parentPk.PascalKey));
-                }
-            }
+            return p.Required ? $"{column} NOT NULL" : column;
         }
 
-        return constraints;
-    }
+        // SQLite numbers an INTEGER PRIMARY KEY by itself.
+        var identity = (provider, CSharp.TypeName(p.Type)) switch
+        {
+            ("postgresql", "int" or "long") => " GENERATED BY DEFAULT AS IDENTITY",
+            ("sqlserver", "int" or "long") => " IDENTITY(1,1)",
+            _ => string.Empty
+        };
 
-    private static string MapToDbType(string typeName, string provider, HashSet<string>? enumNames = null)
-    {
-        return DatabaseProviderHelper.MapToDbType(typeName, provider, enumNames);
+        return $"{column}{identity} PRIMARY KEY NOT NULL";
     }
 }

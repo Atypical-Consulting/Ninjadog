@@ -24,11 +24,12 @@ public class LoginRequestValidatorTemplate : AuthTemplateBase
         var content =
             $$"""
 
+              using FastEndpoints;
               using FluentValidation;
 
               {{WriteFileScopedNamespace($"{rootNamespace}.Auth")}}
 
-              public class LoginRequestValidator : AbstractValidator<LoginRequest>
+              public class LoginRequestValidator : Validator<LoginRequest>
               {
                   public LoginRequestValidator()
                   {

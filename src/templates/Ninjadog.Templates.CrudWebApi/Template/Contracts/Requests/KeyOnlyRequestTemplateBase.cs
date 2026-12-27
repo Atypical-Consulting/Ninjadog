@@ -28,7 +28,7 @@ public abstract class KeyOnlyRequestTemplateBase
               /// </summary>
               public partial class {{className}}
               {
-                  public {{entityKey.Type}} {{entityKey.PascalKey}} { get; init; }
+                  public {{CSharp.TypeName(entityKey.Type)}} {{entityKey.PascalKey}} { get; init; }{{(CSharp.IsReferenceType(entityKey.Type) ? " = default!;" : string.Empty)}}
               }
               """;
 

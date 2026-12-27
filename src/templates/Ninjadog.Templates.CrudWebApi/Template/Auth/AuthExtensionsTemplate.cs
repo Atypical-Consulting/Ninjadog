@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 namespace Ninjadog.Templates.CrudWebAPI.Template.Auth;
 
 /// <summary>
@@ -21,6 +18,7 @@ public class AuthExtensionsTemplate : AuthTemplateBase
         var content =
             $$"""
 
+              using System.Security.Cryptography;
               using System.Text;
               using Microsoft.AspNetCore.Authentication.JwtBearer;
               using Microsoft.IdentityModel.Tokens;
@@ -31,12 +29,24 @@ public class AuthExtensionsTemplate : AuthTemplateBase
               {
                   public static IServiceCollection AddJwtAuthentication(
                       this IServiceCollection services,
-                      ConfigurationManager config)
+                      ConfigurationManager config,
+                      IHostEnvironment environment)
                   {
-                      var jwtSecret = config["Jwt:Secret"]
-                          ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
-                      var jwtIssuer = config["Jwt:Issuer"] ?? "{{auth.Issuer}}";
-                      var jwtAudience = config["Jwt:Audience"] ?? "{{auth.Audience}}";
+                      var jwtSecret = config["Jwt:Secret"];
+                      if (string.IsNullOrEmpty(jwtSecret) && environment.IsDevelopment())
+                      {
+                          // A new key at every start: development tokens end with the process.
+                          config["Jwt:Secret"] = jwtSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                      }
+
+                      if (jwtSecret is null || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
+                      {
+                          throw new InvalidOperationException(
+                              "Jwt:Secret is missing or shorter than 32 bytes. Set the Jwt__Secret environment variable to a random value.");
+                      }
+
+                      var jwtIssuer = config["Jwt:Issuer"] ?? {{CSharp.Literal(auth.Issuer)}};
+                      var jwtAudience = config["Jwt:Audience"] ?? {{CSharp.Literal(auth.Audience)}};
 
                       services.AddAuthentication(options =>
                       {
@@ -73,23 +83,19 @@ public class AuthExtensionsTemplate : AuthTemplateBase
             return string.Empty;
         }
 
-        var policyLines = new StringBuilder()
-            .AppendLine()
-            .AppendLine("    public static IServiceCollection AddAuthorizationPolicies(this IServiceCollection services)")
-            .AppendLine("    {")
-            .AppendLine("        services.AddAuthorizationBuilder()");
+        var policies = roles
+            .Select(CSharp.Literal)
+            .Select(role => $"            .AddPolicy({role}, policy => policy.RequireRole({role}))");
 
-        for (var i = 0; i < roles.Length; i++)
-        {
-            var role = roles[i];
-            var separator = i < roles.Length - 1 ? string.Empty : ";";
-            policyLines.AppendLine(CultureInfo.InvariantCulture, $"            .AddPolicy(\"{role}\", policy => policy.RequireRole(\"{role}\")){separator}");
-        }
+        return $$"""
 
-        return policyLines
-            .AppendLine()
-            .AppendLine("        return services;")
-            .Append("    }")
-            .ToString();
+                     public static IServiceCollection AddAuthorizationPolicies(this IServiceCollection services)
+                     {
+                         services.AddAuthorizationBuilder()
+                 {{string.Join("\n", policies)}};
+
+                         return services;
+                     }
+                 """;
     }
 }

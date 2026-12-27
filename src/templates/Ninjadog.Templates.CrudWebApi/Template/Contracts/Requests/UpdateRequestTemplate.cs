@@ -1,4 +1,4 @@
-﻿namespace Ninjadog.Templates.CrudWebAPI.Template.Contracts.Requests;
+namespace Ninjadog.Templates.CrudWebAPI.Template.Contracts.Requests;
 
 /// <summary>
 /// This template generates the Update request for a given entity.
@@ -27,7 +27,7 @@ public sealed class UpdateRequestTemplate
               /// </summary>
               public partial class {{st.ClassUpdateModelRequest}}
               {
-              {{entity.GenerateMemberProperties()}}
+              {{EntityCode.GenerateRequestProperties(entity, includeKey: true)}}
               }
               """;
 

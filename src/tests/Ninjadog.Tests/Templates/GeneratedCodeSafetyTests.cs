@@ -1,0 +1,98 @@
+using Ninjadog.Settings;
+using Ninjadog.Templates.CrudWebAPI.Template.Auth;
+using Ninjadog.Templates.CrudWebAPI.Template.Database;
+using Ninjadog.Templates.CrudWebAPI.Template.Docker;
+using Ninjadog.Templates.CrudWebAPI.Template.IntegrationTests;
+using Ninjadog.Templates.CrudWebAPI.Template.Repositories;
+using Ninjadog.Tests.Helpers;
+using Shouldly;
+
+namespace Ninjadog.Tests.Templates;
+
+public class GeneratedCodeSafetyTests
+{
+    [Theory]
+    [InlineData("sqlite", true)]
+    [InlineData("postgresql", false)]
+    [InlineData("sqlserver", false)]
+    public void ConnectionFactory_RegistersTheGuidHandlerForSqliteOnly(string provider, bool expected)
+    {
+        var content = new DbConnectionFactoryTemplate().GenerateOne(Settings(provider)).Content;
+
+        content.Contains("new GuidHandler()", StringComparison.Ordinal).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("sqlite", "[Order] TEXT")]
+    [InlineData("postgresql", "\"order\" TEXT")]
+    [InlineData("sqlserver", "[Order] NVARCHAR(MAX)")]
+    public void Initializer_QuotesReservedColumnNames(string provider, string column)
+    {
+        var content = new DatabaseInitializerTemplate().GenerateOne(Settings(provider)).Content;
+
+        content.ShouldContain(column);
+    }
+
+    [Fact]
+    public void Repository_OnlySortsAndFiltersByKnownColumns()
+    {
+        var content = new RepositoryTemplate().GenerateMany(Settings("sqlite")).First().Content;
+
+        content.ShouldContain("Columns.TryGetValue(sortBy ?? string.Empty, out var column)");
+        content.ShouldContain("Columns.TryGetValue(name, out var column)");
+        content.ShouldNotContain("{sortBy}");
+    }
+
+    [Fact]
+    public void Seeder_EscapesTheValuesOfTheConfiguration()
+    {
+        var content = new DatabaseSeederTemplate().GenerateOne(Settings("sqlite")).Content;
+
+        content.ShouldContain("Title = \"It's \\\"A\\\" \\\\ B\"");
+    }
+
+    [Fact]
+    public void Auth_HasNoSecretInTheGeneratedFiles()
+    {
+        var settings = TestSettingsFactory.WithAuth("Admin");
+
+        new AuthExtensionsTemplate().GenerateOne(settings).Content
+            .ShouldContain("throw new InvalidOperationException(");
+        new DockerComposeTemplate().GenerateOne(settings).Content
+            .ShouldContain("${JWT_SECRET:?");
+    }
+
+    [Fact]
+    public void IntegrationTests_UseAValueThatMatchesThePattern()
+    {
+        var content = new EntityIntegrationTestTemplate().GenerateMany(Settings("sqlite")).First().Content;
+
+        content.ShouldContain("Code = \"AA-111\"");
+    }
+
+    private static NinjadogSettings Settings(string provider)
+    {
+        return NinjadogSettings.FromJsonString(
+            $$$"""
+              {
+                "config": {
+                  "name": "Shop", "version": "1.0.0", "description": "d", "rootNamespace": "Shop", "outputPath": ".",
+                  "database": { "provider": "{{{provider}}}" }
+                },
+                "entities": {
+                  "Item": {
+                    "properties": {
+                      "Id": { "type": "Guid", "isKey": true },
+                      "Title": { "type": "string" },
+                      "Order": { "type": "string" },
+                      "Code": { "type": "string", "required": true, "pattern": "^[A-Z]{2}-\\d{3}$" }
+                    },
+                    "seedData": [
+                      { "Id": "11111111-1111-1111-1111-111111111111", "Title": "It's \"A\" \\ B", "Order": "x", "Code": "AB-123" }
+                    ]
+                  }
+                }
+              }
+              """);
+    }
+}

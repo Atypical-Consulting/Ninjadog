@@ -34,8 +34,7 @@ public class LoginEndpoint(IUserRepository userRepository, ITokenService tokenSe
         }
 
         var roles = user.Roles.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var token = tokenService.GenerateToken(user.Id, user.Email, roles);
-        var expiresAt = DateTime.UtcNow.AddMinutes(60);
+        var (token, expiresAt) = tokenService.GenerateToken(user.Id, user.Email, roles);
 
         await Send.OkAsync(new LoginResponse(token, expiresAt), ct);
     }

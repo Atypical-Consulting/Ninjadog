@@ -17,14 +17,17 @@ public sealed class GetAllEndpointTemplate
         var ns = $"{rootNamespace}.Endpoints";
         var fileName = Path.Combine(st.Model, $"{st.ClassGetAllModelsEndpoint}.cs");
 
-        var filterableProperties = entity.Properties
-            .Where(p => !p.Value.IsKey)
-            .Select(p => p.Key.UppercaseFirst())
+        // The names of the paging and sorting parameters are taken, and a binary value has no text form.
+        var filters = entity.Properties.FromKeys()
+            .Where(p => !p.IsKey && CSharp.TypeName(p.Type) != "byte[]")
+            .Where(p => p.PascalKey.ToLowerInvariant() is not ("page" or "pagesize" or "sortby" or "sortdir"))
+            .Select(p => $"        [\"{p.PascalKey}\"] = value => {GenerateParser(p.Type)}")
             .ToList();
 
         var content =
             $$"""
 
+              using System.Globalization;
               using {{rootNamespace}}.Contracts.Responses;
               using {{rootNamespace}}.Mapping;
               using {{rootNamespace}}.Services;
@@ -35,9 +38,9 @@ public sealed class GetAllEndpointTemplate
               public partial class {{st.ClassGetAllModelsEndpoint}}({{st.InterfaceModelService}} {{st.VarModelService}})
                   : EndpointWithoutRequest<{{st.ClassGetAllModelsResponse}}>
               {
-                  private static readonly HashSet<string> FilterableProperties = new(StringComparer.OrdinalIgnoreCase)
+                  private static readonly Dictionary<string, Func<string, object>> FilterParsers = new(StringComparer.OrdinalIgnoreCase)
                   {
-                      {{string.Join(", ", filterableProperties.Select(p => $"\"{p}\""))}}
+              {{string.Join(",\n", filters)}}
                   };
 
                   public override void Configure()
@@ -51,27 +54,27 @@ public sealed class GetAllEndpointTemplate
                       var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
                       var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? Math.Min(ps, 100) : 10;
 
-                      // Parse filters from query parameters matching entity properties
-                      var filters = new Dictionary<string, string>();
-                      foreach (var key in HttpContext.Request.Query.Keys)
+                      // Any query parameter named after a property is a filter
+                      var filters = new Dictionary<string, object>();
+                      foreach (var (name, values) in HttpContext.Request.Query)
                       {
-                          if (FilterableProperties.Contains(key))
+                          var value = values.ToString();
+                          if (value.Length == 0 || !FilterParsers.TryGetValue(name, out var parse))
                           {
-                              var value = HttpContext.Request.Query[key].ToString();
-                              if (!string.IsNullOrEmpty(value))
-                              {
-                                  filters[key] = value;
-                              }
+                              continue;
+                          }
+
+                          try
+                          {
+                              filters[name] = parse(value);
+                          }
+                          catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
+                          {
+                              ThrowError($"The value of the filter '{name}' is not valid.");
                           }
                       }
 
-                      // Parse sort parameters
                       var sortBy = HttpContext.Request.Query["sortBy"].ToString();
-                      if (!string.IsNullOrEmpty(sortBy) && !FilterableProperties.Contains(sortBy))
-                      {
-                          sortBy = null;
-                      }
-
                       var sortDescending = string.Equals(
                           HttpContext.Request.Query["sortDir"].ToString(), "desc", StringComparison.OrdinalIgnoreCase);
 
@@ -84,5 +87,25 @@ public sealed class GetAllEndpointTemplate
               """;
 
         return CreateNinjadogContentFile(fileName, content);
+    }
+
+    private static string GenerateParser(string type)
+    {
+        var name = CSharp.TypeName(type);
+
+        return name switch
+        {
+            "string" => "value",
+            "bool" => "bool.Parse(value)",
+            "Guid" => "Guid.Parse(value)",
+            "int" or "long" => $"{name}.Parse(value, CultureInfo.InvariantCulture)",
+            "float" or "double" or "decimal" => $"{name}.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture)",
+            "DateTime" or "DateTimeOffset" =>
+                $"{name}.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)",
+            "DateOnly" or "TimeOnly" => $"{name}.Parse(value, CultureInfo.InvariantCulture)",
+
+            // An enum is given by name or by number.
+            _ => $"(int)Enum.Parse<{name}>(value, ignoreCase: true)"
+        };
     }
 }

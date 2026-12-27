@@ -27,7 +27,7 @@ public partial class UpdateContactRequestValidator : Validator<UpdateContactRequ
 
         RuleFor(x => x.Email)
             .NotEmpty().WithMessage("Email is required!")
-            .Matches("^[^@]+@[^@]+\.[^@]+$");
+            .Matches("^[^@]+@[^@]+\\.[^@]+$");
 
         RuleFor(x => x.Age)
             .GreaterThanOrEqualTo(0)
@@ -35,6 +35,5 @@ public partial class UpdateContactRequestValidator : Validator<UpdateContactRequ
 
         RuleFor(x => x.Bio)
             .MaximumLength(500);
-
     }
 }
