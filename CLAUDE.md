@@ -8,24 +8,42 @@ Ninjadog is a .NET CLI tool that generates CRUD Web API boilerplate from a singl
 
 ## Build & Test
 
-```bash
-# Build
-dotnet build
+`build.cs` at the root is the build ([Isotope](https://github.com/Atypical-Consulting/Isotope)); CI and the release run the same targets.
 
-# Run all tests
-dotnet test
+```bash
+# List the targets
+dotnet run build.cs
+
+# Unit tests, then the package in artifacts/pkg (each target runs what it needs first)
+dotnet run build.cs -- test pack
+
+# Playwright tests (needs pwsh; about 2 minutes)
+dotnet run build.cs -- test-e2e
+
+# Rebuild WebUI/dist; fails when it differs from the committed one (needs Node)
+dotnet run build.cs -- web-ui
+
+# Install the CLI globally from this working copy
+dotnet run build.cs -- install
 
 # Run a single test by name
-dotnet test --filter "FullyQualifiedName~RepositoryTemplateTests"
-
-# Install CLI locally (preferred method)
-./scripts/install.sh
+dotnet test src/tests/Ninjadog.Tests --filter "FullyQualifiedName~RepositoryTemplateTests"
 
 # Run the web-based config builder UI (requires local install)
 ninjadog ui --port 5391 --no-browser
+
+# Run a CI job in Docker with act (`test` or `web-ui`; the image cannot run `test-e2e`).
+# After a workflow change, check .actrc with local-ci's act_drift.py.
+act pull_request -W .github/workflows/ci.yml -e .github/act/pull_request.json -j test
 ```
 
-The install script derives version from the latest git tag with a `-local` suffix, bypassing MinVer.
+After a change under `src/tools/Ninjadog.CLI/WebUI/`, run `web-ui` and commit `dist/`: the CLI embeds the committed files.
+
+## Layout
+
+- `Directory.Build.props` and `Directory.Packages.props` — at the root only, no nested file and no `<Import>`. Package versions live in the second one; `build.cs` reads both.
+- `.editorconfig` — the portfolio's house file, then a Ninjadog section with the rules switched off here. No severity above `warning`; warnings fail the build.
+- `docs/adr/` — the portfolio's decisions, copied byte for byte: never edit them here.
 
 ## Architecture
 
@@ -50,7 +68,7 @@ The install script derives version from the latest git tag with a `-local` suffi
 
 ## Code Conventions
 
-- .NET 10, C# latest, nullable enabled, implicit usings
+- Ninjadog targets .NET 11 (`net11.0`); the apps it generates target .NET 10, so both SDKs are needed. C# latest, nullable enabled, implicit usings
 - File-scoped namespaces only
 - Records for immutable data models
 - No copyright headers in `.cs` files (removed, StyleCop file header rules disabled)
@@ -59,9 +77,10 @@ The install script derives version from the latest git tag with a `-local` suffi
 
 ## Versioning
 
-- **MinVer** derives version from git tags (`v{major}.{minor}.{patch}`)
-- CI releases trigger on tag push matching `v*`
-- Local installs use `./scripts/install.sh` which appends `-local` suffix
+- **release-please** picks the version from the Conventional Commits on `dev` and keeps one release PR open
+- `<Version>` in `Directory.Build.props`, `.release-please-manifest.json` and new `CHANGELOG.md` entries are written by that PR: never edit them by hand
+- Merging it tags `vX.Y.Z`, creates the GitHub Release and publishes to NuGet with Trusted Publishing, all in `.github/workflows/release.yml` (the nuget.org policy names this file: do not rename it)
+- `install` packs a `0.0.0-local.<timestamp>` version, so NuGet never reuses a cached package
 
 ## Branching
 
@@ -107,7 +126,7 @@ Every feature or bugfix follows this procedure **in order**:
 
 6. **Run all tests** — Ensure the full test suite passes:
    ```bash
-   dotnet test
+   dotnet run build.cs -- test test-e2e
    ```
    If snapshot tests changed, review and commit the updated `.verified.txt` files.
 

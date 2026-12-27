@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "last-release-sha": "f9f93d7713086f561e15163d7e2f3895e4eed9e6",
+  "packages": {
+    ".": {
+      "$comment": "last-release-sha: tags v1.1.0 to v1.4.0 sit on merge commits of main, which are not ancestors of dev, so release-please never meets the v1.4.0 commit while it walks dev and would list the whole history. f9f93d7 is the dev parent of the v1.4.0 merge: the walk stops there. Once a release is tagged on dev the walk stops at that tag first, and the setting has no effect. The version lives in Directory.Build.props, on the line marked x-release-please-version.",
+      "release-type": "simple",
+      "package-name": "ninjadog",
+      "include-component-in-tag": false,
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["Directory.Build.props"]
+    }
+  }
+}

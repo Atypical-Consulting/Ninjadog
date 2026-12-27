@@ -351,3 +351,6 @@ MigrationBackup/
 
 # Rider
 .idea/
+
+# Local secrets for act (ADR 0038)
+.secrets

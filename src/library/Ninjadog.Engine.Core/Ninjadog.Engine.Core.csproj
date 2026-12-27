@@ -5,4 +5,5 @@
     <ProjectReference Include="..\Ninjadog.Settings.Extensions\Ninjadog.Settings.Extensions.csproj" />
     <ProjectReference Include="..\Ninjadog.Settings\Ninjadog.Settings.csproj" />
   </ItemGroup>
+
 </Project>
