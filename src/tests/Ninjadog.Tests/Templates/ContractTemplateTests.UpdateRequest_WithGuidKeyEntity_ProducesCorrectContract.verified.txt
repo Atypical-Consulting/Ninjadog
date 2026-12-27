@@ -19,16 +19,15 @@ public partial class UpdateTodoItemRequest
 {
     public Guid Id { get; init; }
 
-    public String Title { get; init; }
+    public string? Title { get; init; }
 
-    public String Description { get; init; }
+    public string? Description { get; init; }
 
-    public Boolean IsCompleted { get; init; }
+    public bool? IsCompleted { get; init; }
 
-    public DateTime DueDate { get; init; }
+    public DateTime? DueDate { get; init; }
 
-    public Int32 Priority { get; init; }
+    public int? Priority { get; init; }
 
-    public Decimal Cost { get; init; }
-
+    public decimal? Cost { get; init; }
 }

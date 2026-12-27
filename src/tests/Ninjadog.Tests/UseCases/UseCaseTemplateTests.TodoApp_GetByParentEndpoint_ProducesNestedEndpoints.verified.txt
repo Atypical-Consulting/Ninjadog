@@ -21,7 +21,7 @@ using FastEndpoints;
 
 namespace TodoApp.CrudWebApi.Endpoints;
 
-public partial class GetTodoItemsByTodoListEndpoint(ITodoItemService todoItemService)
+public partial class GetTodoItemsByTodoListEndpoint(ITodoListService todoListService, ITodoItemService todoItemService)
     : EndpointWithoutRequest<GetAllTodoItemsResponse>
 {
     public override void Configure()
@@ -32,11 +32,18 @@ public partial class GetTodoItemsByTodoListEndpoint(ITodoItemService todoItemSer
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var todoListId = Route<string>("todoListId");
-        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
-        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? ps : 10;
+        var todoListId = Route<Guid>("todoListId");
+        if (await todoListService.GetAsync(todoListId) is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
 
-        var (todoItems, totalCount) = await todoItemService.GetAllAsync(page, pageSize);
+        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
+        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? Math.Min(ps, 100) : 10;
+
+        var (todoItems, totalCount) = await todoItemService.GetAllAsync(
+            page, pageSize, new Dictionary<string, object> { ["TodoListId"] = todoListId });
         var todoItemsResponse = todoItems.ToTodoItemsResponse(page, pageSize, totalCount);
         await Send.OkAsync(todoItemsResponse, ct);
     }
@@ -44,7 +51,7 @@ public partial class GetTodoItemsByTodoListEndpoint(ITodoItemService todoItemSer
 
   },
   {
-    FileName: TodoCategory/GetTodoCategoriesByTodoListEndpoint.cs,
+    FileName: TodoItem/GetTodoItemsByTodoCategoryEndpoint.cs,
     Content:
 //------------------------------------------------------------------------------
 // This code was powered by the Ninjadog Engine
@@ -65,24 +72,31 @@ using FastEndpoints;
 
 namespace TodoApp.CrudWebApi.Endpoints;
 
-public partial class GetTodoCategoriesByTodoListEndpoint(ITodoCategoryService todoCategoryService)
-    : EndpointWithoutRequest<GetAllTodoCategoriesResponse>
+public partial class GetTodoItemsByTodoCategoryEndpoint(ITodoCategoryService todoCategoryService, ITodoItemService todoItemService)
+    : EndpointWithoutRequest<GetAllTodoItemsResponse>
 {
     public override void Configure()
     {
-        Get("/todo-lists/{todoListId:guid}/todo-categories");
+        Get("/todo-categories/{todoCategoryId:guid}/todo-items");
         AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var todoListId = Route<string>("todoListId");
-        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
-        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? ps : 10;
+        var todoCategoryId = Route<Guid>("todoCategoryId");
+        if (await todoCategoryService.GetAsync(todoCategoryId) is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
 
-        var (todoCategories, totalCount) = await todoCategoryService.GetAllAsync(page, pageSize);
-        var todoCategoriesResponse = todoCategories.ToTodoCategoriesResponse(page, pageSize, totalCount);
-        await Send.OkAsync(todoCategoriesResponse, ct);
+        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
+        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? Math.Min(ps, 100) : 10;
+
+        var (todoItems, totalCount) = await todoItemService.GetAllAsync(
+            page, pageSize, new Dictionary<string, object> { ["TodoCategoryId"] = todoCategoryId });
+        var todoItemsResponse = todoItems.ToTodoItemsResponse(page, pageSize, totalCount);
+        await Send.OkAsync(todoItemsResponse, ct);
     }
 }
 

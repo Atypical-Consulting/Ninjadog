@@ -14,7 +14,7 @@ using FastEndpoints;
 
 namespace TestApp.Api.Auth;
 
-public class RegisterEndpoint(IUserRepository userRepository, ITokenService tokenService)
+public class RegisterEndpoint(IUserRepository userRepository)
     : Endpoint<RegisterRequest, RegisterResponse>
 {
     public override void Configure()
@@ -40,10 +40,6 @@ public class RegisterEndpoint(IUserRepository userRepository, ITokenService toke
 
         await userRepository.CreateAsync(user);
 
-        await Send.CreatedAtAsync<LoginEndpoint>(
-            routeValues: null,
-            responseBody: new RegisterResponse(user.Id, user.Email),
-            generateAbsoluteUrl: true,
-            cancellation: ct);
+        await Send.ResponseAsync(new RegisterResponse(user.Id, user.Email), StatusCodes.Status201Created, ct);
     }
 }

@@ -14,192 +14,97 @@ using System.Net;
 using System.Net.Http.Json;
 using TestApp.Api.Contracts.Requests;
 using TestApp.Api.Contracts.Responses;
-using FluentAssertions;
 using Xunit;
 
-namespace TestApp.IntegrationTests;
+namespace TestApp.Api.IntegrationTests;
 
 /// <summary>
 /// Integration tests for the Category CRUD endpoints.
-/// Tests the full lifecycle: Create → GetAll → Get → Update → Delete.
 /// </summary>
 public class CategoryEndpointTests : IntegrationTestBase
 {
     private const string BaseUrl = "/categories";
 
-    public CategoryEndpointTests(CustomWebApplicationFactory factory)
-        : base(factory)
-    {
-    }
-
     [Fact]
     public async Task CreateCategory_WithValidRequest_ReturnsCreated()
     {
-        // Arrange
-        var request = new CreateCategoryRequest
-        {
-            Name = "Test Name",
-            Color = "Test Color"
-        };
+        var request = await NewCreateRequestAsync();
 
-        // Act
         var response = await Client.PostAsJsonAsync(BaseUrl, request);
 
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.Created);
-        var created = await DeserializeAsync<CategoryResponse>(response);
-        created.Should().NotBeNull();
-        created!.Name.Should().Be("Test Name");
-        created!.Color.Should().Be("Test Color");
-
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await ReadAsync<CategoryResponse>(response);
+        var stored = await Client.GetFromJsonAsync<CategoryResponse>(response.Headers.Location);
+        Assert.Equal(created.Id, stored!.Id);
+        Assert.Equal(request.Name, stored.Name);
+        Assert.Equal(request.Color, stored.Color);
     }
 
     [Fact]
     public async Task GetAllCategories_AfterCreating_ReturnsCollection()
     {
-        // Arrange
-        var request = new CreateCategoryRequest
-        {
-            Name = "Test Name",
-            Color = "Test Color"
-        };
-        await Client.PostAsJsonAsync(BaseUrl, request);
+        await CreateAsync<CategoryResponse>(BaseUrl, await NewCreateRequestAsync());
 
-        // Act
-        var response = await Client.GetAsync(BaseUrl);
+        var result = await Client.GetFromJsonAsync<GetAllCategoriesResponse>(BaseUrl);
 
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var result = await DeserializeAsync<GetAllCategoriesResponse>(response);
-        result.Should().NotBeNull();
-        result!.Categories.Should().NotBeEmpty();
-    }
-
-    [Fact]
-    public async Task GetCategory_WithValidId_ReturnsEntity()
-    {
-        // Arrange
-        var request = new CreateCategoryRequest
-        {
-            Name = "Test Name",
-            Color = "Test Color"
-        };
-        var createResponse = await Client.PostAsJsonAsync(BaseUrl, request);
-        var created = await DeserializeAsync<CategoryResponse>(createResponse);
-
-        // Act
-        var response = await Client.GetAsync($"{BaseUrl}/{created!.Id}");
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var result = await DeserializeAsync<CategoryResponse>(response);
-        result.Should().NotBeNull();
-        result!.Id.Should().Be(created.Id);
-    }
-
-    [Fact]
-    public async Task GetCategory_WithInvalidId_ReturnsNotFound()
-    {
-        // Act
-        var response = await Client.GetAsync($"{BaseUrl}/{Guid.Empty}");
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        Assert.NotEmpty(result!.Categories);
     }
 
     [Fact]
     public async Task UpdateCategory_WithValidRequest_ReturnsOk()
     {
-        // Arrange
-        var createRequest = new CreateCategoryRequest
+        var created = await CreateAsync<CategoryResponse>(BaseUrl, await NewCreateRequestAsync());
+        var url = UrlOf(BaseUrl, created.Id);
+        var request = new UpdateCategoryRequest
         {
-            Name = "Test Name",
-            Color = "Test Color"
-        };
-        var createResponse = await Client.PostAsJsonAsync(BaseUrl, createRequest);
-        var created = await DeserializeAsync<CategoryResponse>(createResponse);
-
-        var updateRequest = new UpdateCategoryRequest
-        {
-            Name = "Test Name Updated",
-            Color = "Test Color Updated"
+            Name = "Updated Name",
+            Color = "Updated Color"
         };
 
-        // Act
-        var response = await Client.PutAsJsonAsync(
-            $"{BaseUrl}/{created!.Id}", updateRequest);
+        var response = await Client.PutAsJsonAsync(url, request);
 
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var updated = await DeserializeAsync<CategoryResponse>(response);
-        updated.Should().NotBeNull();
-        updated!.Name.Should().Be("Test Name Updated");
-        updated!.Color.Should().Be("Test Color Updated");
-
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stored = await Client.GetFromJsonAsync<CategoryResponse>(url);
+        Assert.Equal(created.Id, stored!.Id);
+        Assert.Equal(request.Name, stored.Name);
+        Assert.Equal(request.Color, stored.Color);
     }
 
     [Fact]
     public async Task DeleteCategory_WithValidId_ReturnsNoContent()
     {
-        // Arrange
-        var request = new CreateCategoryRequest
+        var created = await CreateAsync<CategoryResponse>(BaseUrl, await NewCreateRequestAsync());
+        var url = UrlOf(BaseUrl, created.Id);
+
+        var response = await Client.DeleteAsync(url);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCategory_WithUnknownId_ReturnsNotFound()
+    {
+        var response = await Client.GetAsync(UrlOf(BaseUrl, Guid.Empty));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteCategory_WithUnknownId_ReturnsNotFound()
+    {
+        var response = await Client.DeleteAsync(UrlOf(BaseUrl, Guid.Empty));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private async Task<CreateCategoryRequest> NewCreateRequestAsync()
+    {
+        await Task.CompletedTask;
+        return new CreateCategoryRequest
         {
             Name = "Test Name",
             Color = "Test Color"
         };
-        var createResponse = await Client.PostAsJsonAsync(BaseUrl, request);
-        var created = await DeserializeAsync<CategoryResponse>(createResponse);
-
-        // Act
-        var response = await Client.DeleteAsync($"{BaseUrl}/{created!.Id}");
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
-    }
-
-    [Fact]
-    public async Task DeleteCategory_WithInvalidId_ReturnsNotFound()
-    {
-        // Act
-        var response = await Client.DeleteAsync($"{BaseUrl}/{Guid.Empty}");
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task FullCrudLifecycle_Category_WorksEndToEnd()
-    {
-        // Create
-        var createRequest = new CreateCategoryRequest
-        {
-            Name = "Test Name",
-            Color = "Test Color"
-        };
-        var createResponse = await Client.PostAsJsonAsync(BaseUrl, createRequest);
-        createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var created = await DeserializeAsync<CategoryResponse>(createResponse);
-
-        // Read
-        var getResponse = await Client.GetAsync($"{BaseUrl}/{created!.Id}");
-        getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        // Update
-        var updateRequest = new UpdateCategoryRequest
-        {
-            Name = "Test Name Updated",
-            Color = "Test Color Updated"
-        };
-        var updateResponse = await Client.PutAsJsonAsync(
-            $"{BaseUrl}/{created.Id}", updateRequest);
-        updateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        // Delete
-        var deleteResponse = await Client.DeleteAsync($"{BaseUrl}/{created.Id}");
-        deleteResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-        // Verify deleted
-        var verifyResponse = await Client.GetAsync($"{BaseUrl}/{created.Id}");
-        verifyResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }

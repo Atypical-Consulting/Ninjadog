@@ -12,37 +12,39 @@
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using TestApp.Api.Database;
+using Microsoft.Data.Sqlite;
 
-namespace TestApp.IntegrationTests;
+namespace TestApp.Api.IntegrationTests;
 
 /// <summary>
-/// Custom WebApplicationFactory that configures a shared in-memory SQLite database
-/// for integration testing. Uses a named cache so all connections share the same database.
+/// Runs the application on its own in-memory database.
 /// </summary>
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
-    private const string TestConnectionString =
-        "Data Source=IntegrationTests;Mode=Memory;Cache=Shared";
+    private readonly SqliteConnection _connection;
+
+    public CustomWebApplicationFactory()
+    {
+        // The database exists as long as one connection stays open.
+        _connection = new SqliteConnection($"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared");
+        _connection.Open();
+    }
+
+    private string ConnectionString => _connection.ConnectionString;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Database:ConnectionString", ConnectionString);
+    }
 
-        builder.ConfigureServices(services =>
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+
+        if (disposing)
         {
-            // Replace the database connection factory with a shared in-memory SQLite instance
-            var descriptor = services.SingleOrDefault(
-                d => d.ServiceType == typeof(IDbConnectionFactory));
-
-            if (descriptor is not null)
-            {
-                services.Remove(descriptor);
-            }
-
-            services.AddSingleton<IDbConnectionFactory>(
-                _ => new SqliteConnectionFactory(TestConnectionString));
-        });
+            _connection.Dispose();
+        }
     }
 }

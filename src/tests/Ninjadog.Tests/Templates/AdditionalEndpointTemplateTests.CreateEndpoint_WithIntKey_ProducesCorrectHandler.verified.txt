@@ -35,6 +35,7 @@ public partial class CreateOrderEndpoint(IOrderService orderService)
 
         var orderResponse = order.ToOrderResponse();
         await Send.CreatedAtAsync<GetOrderEndpoint>(
-            new { Id = order.OrderId }, orderResponse, generateAbsoluteUrl: true, cancellation: ct);
+            new RouteValueDictionary { ["orderId"] = order.OrderId },
+            orderResponse, generateAbsoluteUrl: true, cancellation: ct);
     }
 }

@@ -23,22 +23,20 @@ public partial class UpdateOrderEndpoint(IOrderService orderService)
 {
     public override void Configure()
     {
-        Put("/orders/{id:int}");
+        Put("/orders/{orderId:int}");
         AllowAnonymous();
     }
 
     public override async Task HandleAsync(UpdateOrderRequest req, CancellationToken ct)
     {
-        var existingOrder = await orderService.GetAsync(req.OrderId);
+        var order = req.ToOrder();
+        var updated = await orderService.UpdateAsync(order);
 
-        if (existingOrder is null)
+        if (!updated)
         {
             await Send.NotFoundAsync(ct);
             return;
         }
-
-        var order = req.ToOrder();
-        await orderService.UpdateAsync(order);
 
         var orderResponse = order.ToOrderResponse();
         await Send.OkAsync(orderResponse, ct);

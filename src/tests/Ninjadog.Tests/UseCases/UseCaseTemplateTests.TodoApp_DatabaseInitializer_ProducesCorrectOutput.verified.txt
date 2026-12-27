@@ -19,22 +19,37 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
     public async Task InitializeAsync()
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
-        
-        await connection.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS TodoLists (
-            Id CHAR(36) PRIMARY KEY,
-            Title TEXT)");
 
-        await connection.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS TodoItems (
-            Id CHAR(36) PRIMARY KEY,
-            Description TEXT,
-            IsCompleted INTEGER,
-            DueDate TEXT)");
+        await connection.ExecuteAsync(
+            """
+            CREATE TABLE IF NOT EXISTS [TodoLists] (
+                [Id] CHAR(36) PRIMARY KEY NOT NULL,
+                [Title] TEXT
+            )
+            """);
 
-        await connection.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS TodoCategories (
-            Id CHAR(36) PRIMARY KEY,
-            Name TEXT,
-            Color TEXT,
-            Icon TEXT)");
+        await connection.ExecuteAsync(
+            """
+            CREATE TABLE IF NOT EXISTS [TodoCategories] (
+                [Id] CHAR(36) PRIMARY KEY NOT NULL,
+                [Name] TEXT,
+                [Color] TEXT,
+                [Icon] TEXT
+            )
+            """);
 
+        await connection.ExecuteAsync(
+            """
+            CREATE TABLE IF NOT EXISTS [TodoItems] (
+                [Id] CHAR(36) PRIMARY KEY NOT NULL,
+                [Description] TEXT,
+                [IsCompleted] INTEGER,
+                [DueDate] TEXT,
+                [TodoListId] CHAR(36) NOT NULL,
+                [TodoCategoryId] CHAR(36),
+                FOREIGN KEY ([TodoListId]) REFERENCES [TodoLists] ([Id]),
+                FOREIGN KEY ([TodoCategoryId]) REFERENCES [TodoCategories] ([Id])
+            )
+            """);
     }
 }

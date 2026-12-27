@@ -10,13 +10,12 @@
 // should be coordinated with Ninjadog support services.
 //------------------------------------------------------------------------------
 
-using TestApp.Api.Domain;
 using TestApp.Api.Mapping;
 using TestApp.Api.Repositories;
-using FluentValidation;
-using FluentValidation.Results;
 
 namespace TestApp.Api.Services;
+
+using Order = Domain.Order;
 
 /// <summary>
 /// This service provides CRUD operations for orders.
@@ -28,22 +27,14 @@ public partial class OrderService(IOrderRepository orderRepository)
     /// <inheritdoc />
     public async Task<bool> CreateAsync(Order order)
     {
-        var existingOrder = await orderRepository.GetAsync(order.OrderId);
-        if (existingOrder is not null)
-        {
-            var message = $"A order with id {order.OrderId} already exists";
-            throw new ValidationException(message, new []
-            {
-                new ValidationFailure(nameof(Order), message)
-            });
-        }
-
         var orderDto = order.ToOrderDto();
-        return await orderRepository.CreateAsync(orderDto);
+        var created = await orderRepository.CreateAsync(orderDto);
+        order.OrderId = orderDto.OrderId;
+        return created;
     }
 
     /// <inheritdoc />
-    public async Task<Order?> GetAsync(Int32 id)
+    public async Task<Order?> GetAsync(int id)
     {
         var orderDto = await orderRepository.GetAsync(id);
         return orderDto?.ToOrder();
@@ -52,7 +43,7 @@ public partial class OrderService(IOrderRepository orderRepository)
     /// <inheritdoc />
     public async Task<(IEnumerable<Order> Items, int TotalCount)> GetAllAsync(
         int page, int pageSize,
-        Dictionary<string, string>? filters = null,
+        Dictionary<string, object>? filters = null,
         string? sortBy = null,
         bool sortDescending = false)
     {
@@ -71,7 +62,7 @@ public partial class OrderService(IOrderRepository orderRepository)
     }
 
     /// <inheritdoc />
-    public async Task<bool> DeleteAsync(Int32 id)
+    public async Task<bool> DeleteAsync(int id)
     {
         return await orderRepository.DeleteAsync(id);
     }

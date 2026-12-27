@@ -10,11 +10,12 @@
 // should be coordinated with Ninjadog support services.
 //------------------------------------------------------------------------------
 
+using FastEndpoints;
 using FluentValidation;
 
 namespace TestApp.Api.Auth;
 
-public class LoginRequestValidator : AbstractValidator<LoginRequest>
+public class LoginRequestValidator : Validator<LoginRequest>
 {
     public LoginRequestValidator()
     {

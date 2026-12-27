@@ -21,12 +21,11 @@ public partial class DatabaseSeeder(IDbConnectionFactory connectionFactory)
         using var connection = await connectionFactory.CreateConnectionAsync();
 
         await connection.ExecuteAsync(
-            "INSERT OR IGNORE INTO Categories (Id, Name, IsActive) VALUES (@Id, @Name, @IsActive)",
-            new { Id = "550e8400-e29b-41d4-a716-446655440001", Name = "Default Category", IsActive = true });
+            "INSERT INTO [Categories] ([Id], [Name], [IsActive]) VALUES (@Id, @Name, @IsActive) ON CONFLICT DO NOTHING",
+            new { Id = new Guid("550e8400-e29b-41d4-a716-446655440001"), Name = "Default Category", IsActive = true });
 
         await connection.ExecuteAsync(
-            "INSERT OR IGNORE INTO Categories (Id, Name, IsActive) VALUES (@Id, @Name, @IsActive)",
-            new { Id = "550e8400-e29b-41d4-a716-446655440002", Name = "Archive", IsActive = false });
-
+            "INSERT INTO [Categories] ([Id], [Name], [IsActive]) VALUES (@Id, @Name, @IsActive) ON CONFLICT DO NOTHING",
+            new { Id = new Guid("550e8400-e29b-41d4-a716-446655440002"), Name = "Archive", IsActive = false });
     }
 }

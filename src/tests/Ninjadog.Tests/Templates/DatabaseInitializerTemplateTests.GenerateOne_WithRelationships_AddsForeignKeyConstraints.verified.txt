@@ -19,17 +19,24 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
     public async Task InitializeAsync()
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
-        
-        await connection.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS Authors (
-            Id CHAR(36) PRIMARY KEY,
-            Name TEXT)");
 
-        await connection.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS Posts (
-            Id CHAR(36) PRIMARY KEY,
-            Title TEXT,
-            Content TEXT,
-            AuthorId CHAR(36),
-            FOREIGN KEY (AuthorId) REFERENCES Authors(Id))");
+        await connection.ExecuteAsync(
+            """
+            CREATE TABLE IF NOT EXISTS [Authors] (
+                [Id] CHAR(36) PRIMARY KEY NOT NULL,
+                [Name] TEXT
+            )
+            """);
 
+        await connection.ExecuteAsync(
+            """
+            CREATE TABLE IF NOT EXISTS [Posts] (
+                [Id] CHAR(36) PRIMARY KEY NOT NULL,
+                [Title] TEXT,
+                [Content] TEXT,
+                [AuthorId] CHAR(36),
+                FOREIGN KEY ([AuthorId]) REFERENCES [Authors] ([Id])
+            )
+            """);
     }
 }

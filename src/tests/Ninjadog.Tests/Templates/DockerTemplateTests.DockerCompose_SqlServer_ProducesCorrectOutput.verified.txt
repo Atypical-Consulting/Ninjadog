@@ -9,8 +9,8 @@
       db:
         condition: service_healthy
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
-      - Database__ConnectionString=Server=db;Database=testapp;User Id=sa;Password=Your_Strong_Password123;TrustServerCertificate=True
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__ConnectionString: "Server=db;Database=testapp;User Id=sa;Password=Your_Strong_Password123;TrustServerCertificate=True"
 
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -19,8 +19,8 @@
     volumes:
       - db-data:/var/opt/mssql/data
     environment:
-      - ACCEPT_EULA=Y
-      - MSSQL_SA_PASSWORD=Your_Strong_Password123
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Your_Strong_Password123
     healthcheck:
       test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Your_Strong_Password123" -C -Q "SELECT 1" -b
       interval: 10s

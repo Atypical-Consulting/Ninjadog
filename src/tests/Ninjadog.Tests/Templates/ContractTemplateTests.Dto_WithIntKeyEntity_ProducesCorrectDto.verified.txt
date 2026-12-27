@@ -14,10 +14,9 @@ namespace TestApp.Api.Contracts.Data;
 
 public partial class OrderDto
 {
-    public Int32 OrderId { get; init; }
+    public int OrderId { get; set; }
 
-    public String CustomerName { get; init; }
+    public string? CustomerName { get; init; }
 
-    public Decimal Total { get; init; }
-
+    public decimal? Total { get; init; }
 }

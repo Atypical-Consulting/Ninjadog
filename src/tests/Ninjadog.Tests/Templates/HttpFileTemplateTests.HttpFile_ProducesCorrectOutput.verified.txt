@@ -1,48 +1,48 @@
-﻿@TestApp.CrudWebAPI_HostAddress = http://localhost:5111
+﻿@host = http://localhost:5084
 
 # Get all todo items
-GET {{TestApp.CrudWebAPI_HostAddress}}/todo-items
+GET {{host}}/todo-items
 Accept: application/json
 
 ###
 
 # Get todo item by id
-GET {{TestApp.CrudWebAPI_HostAddress}}/todo-items/00000000-0000-0000-0000-000000000000
+GET {{host}}/todo-items/00000000-0000-0000-0000-000000000000
 Accept: application/json
 
 ###
 
 # Create a new todo item
-POST {{TestApp.CrudWebAPI_HostAddress}}/todo-items
+POST {{host}}/todo-items
 Content-Type: application/json
 
 {
-  "title": "string",
-  "description": "string",
+  "title": "Test Title",
+  "description": "Test Description",
   "isCompleted": false,
-  "dueDate": "2024-01-01T00:00:00",
-  "priority": 0,
-  "cost": 0.0
+  "dueDate": "2030-01-02T03:04:05Z",
+  "priority": 1,
+  "cost": 19.99
 }
 
 ###
 
 # Update a todo item
-PUT {{TestApp.CrudWebAPI_HostAddress}}/todo-items/00000000-0000-0000-0000-000000000000
+PUT {{host}}/todo-items/00000000-0000-0000-0000-000000000000
 Content-Type: application/json
 
 {
-  "title": "string",
-  "description": "string",
+  "title": "Test Title",
+  "description": "Test Description",
   "isCompleted": false,
-  "dueDate": "2024-01-01T00:00:00",
-  "priority": 0,
-  "cost": 0.0
+  "dueDate": "2030-01-02T03:04:05Z",
+  "priority": 1,
+  "cost": 19.99
 }
 
 ###
 
 # Delete a todo item
-DELETE {{TestApp.CrudWebAPI_HostAddress}}/todo-items/00000000-0000-0000-0000-000000000000
+DELETE {{host}}/todo-items/00000000-0000-0000-0000-000000000000
 
 ###

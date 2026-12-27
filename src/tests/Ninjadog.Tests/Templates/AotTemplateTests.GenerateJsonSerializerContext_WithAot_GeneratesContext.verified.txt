@@ -10,22 +10,22 @@
 // should be coordinated with Ninjadog support services.
 //------------------------------------------------------------------------------
 
+using System.Text.Json;
 using System.Text.Json.Serialization;
-using TestApp.Api.Contracts.Data;
 using TestApp.Api.Contracts.Requests;
 using TestApp.Api.Contracts.Responses;
-using TestApp.Api.Domain;
 
 namespace TestApp.Api;
 
-[JsonSourceGenerationOptions(
-    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(ErrorResponse))]
-[JsonSerializable(typeof(TodoItem))]
-[JsonSerializable(typeof(TodoItemDto))]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(FastEndpoints.ErrorResponse))]
+[JsonSerializable(typeof(Microsoft.AspNetCore.Mvc.ProblemDetails))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(Dictionary<string, string[]>))]
 [JsonSerializable(typeof(CreateTodoItemRequest))]
 [JsonSerializable(typeof(UpdateTodoItemRequest))]
+[JsonSerializable(typeof(GetTodoItemRequest))]
+[JsonSerializable(typeof(DeleteTodoItemRequest))]
 [JsonSerializable(typeof(TodoItemResponse))]
 [JsonSerializable(typeof(GetAllTodoItemsResponse))]
 public sealed partial class AppJsonSerializerContext : JsonSerializerContext;

@@ -43,9 +43,8 @@ public class UseCaseTemplateTests
         var settings = UseCaseSettings.TodoApp();
         var todoList = settings.Entities["TodoList"];
         todoList.Relationships.ShouldNotBeNull();
-        todoList.Relationships.Count.ShouldBe(2);
+        todoList.Relationships.Count.ShouldBe(1);
         todoList.Relationships.ShouldContainKey("Items");
-        todoList.Relationships.ShouldContainKey("Categories");
     }
 
     [Fact]

@@ -21,12 +21,14 @@ public class UserInitializer(IDbConnectionFactory connectionFactory)
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
         await connection.ExecuteAsync(
-            @"CREATE TABLE IF NOT EXISTS Users (
-                Id TEXT PRIMARY KEY,
-                Email TEXT NOT NULL UNIQUE,
-                PasswordHash TEXT NOT NULL,
-                Roles TEXT NOT NULL DEFAULT '',
-                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
-            )");
+            """
+            CREATE TABLE IF NOT EXISTS [Users] (
+                [Id] TEXT PRIMARY KEY NOT NULL,
+                [Email] TEXT NOT NULL UNIQUE,
+                [PasswordHash] TEXT NOT NULL,
+                [Roles] TEXT NOT NULL,
+                [CreatedAt] TEXT NOT NULL
+            )
+            """);
     }
 }

@@ -10,6 +10,7 @@
 // should be coordinated with Ninjadog support services.
 //------------------------------------------------------------------------------
 
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -20,10 +21,22 @@ public static class AuthExtensions
 {
     public static IServiceCollection AddJwtAuthentication(
         this IServiceCollection services,
-        ConfigurationManager config)
+        ConfigurationManager config,
+        IHostEnvironment environment)
     {
-        var jwtSecret = config["Jwt:Secret"]
-            ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
+        var jwtSecret = config["Jwt:Secret"];
+        if (string.IsNullOrEmpty(jwtSecret) && environment.IsDevelopment())
+        {
+            // A new key at every start: development tokens end with the process.
+            config["Jwt:Secret"] = jwtSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        }
+
+        if (jwtSecret is null || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
+        {
+            throw new InvalidOperationException(
+                "Jwt:Secret is missing or shorter than 32 bytes. Set the Jwt__Secret environment variable to a random value.");
+        }
+
         var jwtIssuer = config["Jwt:Issuer"] ?? "https://localhost";
         var jwtAudience = config["Jwt:Audience"] ?? "api";
 

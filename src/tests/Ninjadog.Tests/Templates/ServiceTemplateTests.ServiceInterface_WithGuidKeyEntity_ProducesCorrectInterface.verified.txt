@@ -10,10 +10,9 @@
 // should be coordinated with Ninjadog support services.
 //------------------------------------------------------------------------------
 
-using TestApp.Api.Domain;
-using FluentValidation;
-
 namespace TestApp.Api.Services;
+
+using TodoItem = Domain.TodoItem;
 
 public partial interface ITodoItemService
 {
@@ -22,7 +21,6 @@ public partial interface ITodoItemService
     /// </summary>
     /// <param name="todoItem">The todo item to create.</param>
     /// <returns>True if the creation was successful, false otherwise.</returns>
-    /// <exception cref="ValidationException">Thrown if a todo item with the same ID already exists.</exception>
     Task<bool> CreateAsync(TodoItem todoItem);
 
     /// <summary>
@@ -37,13 +35,13 @@ public partial interface ITodoItemService
     /// </summary>
     /// <param name="page">The page number (1-based).</param>
     /// <param name="pageSize">The number of items per page.</param>
-    /// <param name="filters">Optional dictionary of property name/value pairs to filter by.</param>
+    /// <param name="filters">Optional property values to filter by, each of the type of its property.</param>
     /// <param name="sortBy">Optional property name to sort by.</param>
     /// <param name="sortDescending">Whether to sort in descending order.</param>
     /// <returns>A tuple containing the items and total count.</returns>
     Task<(IEnumerable<TodoItem> Items, int TotalCount)> GetAllAsync(
         int page, int pageSize,
-        Dictionary<string, string>? filters = null,
+        Dictionary<string, object>? filters = null,
         string? sortBy = null,
         bool sortDescending = false);
 

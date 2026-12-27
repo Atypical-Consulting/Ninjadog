@@ -11,6 +11,8 @@
 //------------------------------------------------------------------------------
 
 using System.Data;
+using System.Globalization;
+using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace TestApp.Api.Database;
@@ -20,10 +22,6 @@ public interface IDbConnectionFactory
     public Task<IDbConnection> CreateConnectionAsync();
 }
 
-/// <summary>
-/// This class provides a factory for database connections.
-/// </summary>
-/// <param name="connectionString">The connection string to use.</param>
 public class SqliteConnectionFactory(string connectionString)
     : IDbConnectionFactory
 {
@@ -32,5 +30,79 @@ public class SqliteConnectionFactory(string connectionString)
         var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync();
         return connection;
+    }
+
+    static SqliteConnectionFactory()
+    {
+        Register(new DateTimeHandler());
+        Register(new DateTimeOffsetHandler());
+        Register(new GuidHandler());
+    }
+
+    private static void Register<T>(SqlMapper.TypeHandler<T> handler)
+        where T : struct
+    {
+        // Dapper ignores a handler when writing a type that it maps by itself.
+        SqlMapper.RemoveTypeMap(typeof(T));
+        SqlMapper.RemoveTypeMap(typeof(T?));
+        SqlMapper.AddTypeHandler(handler);
+    }
+}
+
+/// <summary>
+/// Stores every DateTime in UTC. A value without a time zone is read as UTC.
+/// </summary>
+public sealed class DateTimeHandler : SqlMapper.TypeHandler<DateTime>
+{
+    public override void SetValue(IDbDataParameter parameter, DateTime value)
+    {
+        parameter.Value = value.Kind == DateTimeKind.Local
+            ? value.ToUniversalTime()
+            : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+    }
+
+    public override DateTime Parse(object value)
+    {
+        return DateTime.SpecifyKind(
+            value is string text ? DateTime.Parse(text, CultureInfo.InvariantCulture) : (DateTime)value,
+            DateTimeKind.Utc);
+    }
+}
+
+/// <summary>
+/// Stores every DateTimeOffset in UTC, so that values compare and sort correctly.
+/// </summary>
+public sealed class DateTimeOffsetHandler : SqlMapper.TypeHandler<DateTimeOffset>
+{
+    public override void SetValue(IDbDataParameter parameter, DateTimeOffset value)
+    {
+        parameter.Value = value.ToUniversalTime();
+    }
+
+    public override DateTimeOffset Parse(object value)
+    {
+        return value switch
+        {
+            string text => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture),
+            DateTime dateTime => new DateTimeOffset(DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)),
+            _ => (DateTimeOffset)value
+        };
+    }
+}
+
+/// <summary>
+/// SQLite has no Guid type: values are stored as lowercase text.
+/// </summary>
+public sealed class GuidHandler : SqlMapper.TypeHandler<Guid>
+{
+    public override void SetValue(IDbDataParameter parameter, Guid value)
+    {
+        parameter.DbType = DbType.String;
+        parameter.Value = value.ToString();
+    }
+
+    public override Guid Parse(object value)
+    {
+        return Guid.Parse((string)value);
     }
 }

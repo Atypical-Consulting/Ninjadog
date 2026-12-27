@@ -19,13 +19,25 @@ namespace TestApp.Api.Repositories;
 public partial class TodoItemRepository(IDbConnectionFactory connectionFactory)
     : ITodoItemRepository
 {
-    public async Task<bool> CreateAsync(TodoItemDto todoItem)
+    // Only these names reach the SQL text; every value is a parameter.
+    private static readonly Dictionary<string, string> Columns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Id"] = "[Id]",
+        ["Title"] = "[Title]",
+        ["Description"] = "[Description]",
+        ["IsCompleted"] = "[IsCompleted]",
+        ["DueDate"] = "[DueDate]",
+        ["Priority"] = "[Priority]",
+        ["Cost"] = "[Cost]"
+    };
+
+    public async Task<bool> CreateAsync(TodoItemDto todoItemDto)
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
 
         var result = await connection.ExecuteAsync(
-            @"INSERT INTO TodoItems (Id, Title, Description, IsCompleted, DueDate, Priority, Cost) VALUES (@Id, @Title, @Description, @IsCompleted, @DueDate, @Priority, @Cost)",
-            todoItem);
+            "INSERT INTO [TodoItems] ([Id], [Title], [Description], [IsCompleted], [DueDate], [Priority], [Cost]) VALUES (@Id, @Title, @Description, @IsCompleted, @DueDate, @Priority, @Cost)",
+            todoItemDto);
 
         return result > 0;
     }
@@ -35,62 +47,47 @@ public partial class TodoItemRepository(IDbConnectionFactory connectionFactory)
         using var connection = await connectionFactory.CreateConnectionAsync();
 
         return await connection.QuerySingleOrDefaultAsync<TodoItemDto>(
-            "SELECT * FROM TodoItems WHERE Id = @Id LIMIT 1",
+            "SELECT * FROM [TodoItems] WHERE [Id] = @Id",
             new { Id = id });
     }
 
     public async Task<IEnumerable<TodoItemDto>> GetAllAsync(
         int page, int pageSize,
-        Dictionary<string, string>? filters = null,
+        Dictionary<string, object>? filters = null,
         string? sortBy = null,
         bool sortDescending = false)
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
 
-        var (whereClause, parameters) = BuildWhereClause(filters);
+        var (where, parameters) = BuildFilters(filters);
         parameters.Add("PageSize", pageSize);
-        parameters.Add("Offset", (page - 1) * pageSize);
+        parameters.Add("Offset", (page - 1L) * pageSize);
 
-        var orderBy = BuildOrderByClause(sortBy, sortDescending);
-        var sql = "SELECT * FROM TodoItems";
-        if (!string.IsNullOrEmpty(whereClause))
-        {
-            sql += " WHERE " + whereClause;
-        }
-        
-        if (!string.IsNullOrEmpty(orderBy))
-        {
-            sql += " ORDER BY " + orderBy;
-        }
-        
-        sql += " LIMIT @PageSize OFFSET @Offset";
+        var sql = "SELECT * FROM [TodoItems] WHERE 1 = 1"
+            + $"{where} ORDER BY {BuildOrderBy(sortBy, sortDescending)} LIMIT @PageSize OFFSET @Offset";
 
         return await connection.QueryAsync<TodoItemDto>(sql, parameters);
     }
 
-    public async Task<int> CountAsync(Dictionary<string, string>? filters = null)
+    public async Task<int> CountAsync(Dictionary<string, object>? filters = null)
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
 
-        var (whereClause, parameters) = BuildWhereClause(filters);
-        var sql = "SELECT COUNT(*) FROM TodoItems";
-        if (!string.IsNullOrEmpty(whereClause))
-        {
-            sql += " WHERE " + whereClause;
-        }
+        var (where, parameters) = BuildFilters(filters);
+        var sql = "SELECT COUNT(*) FROM [TodoItems] WHERE 1 = 1" + where;
 
         return await connection.ExecuteScalarAsync<int>(sql, parameters);
     }
 
-    public async Task<bool> UpdateAsync(TodoItemDto todoItem)
+    public async Task<bool> UpdateAsync(TodoItemDto todoItemDto)
     {
         using var connection = await connectionFactory.CreateConnectionAsync();
 
         var result = await connection.ExecuteAsync(
-            @"UPDATE TodoItems SET Title = @Title, Description = @Description, IsCompleted = @IsCompleted, DueDate = @DueDate, Priority = @Priority, Cost = @Cost WHERE Id = @Id",
-            todoItem);
+            "UPDATE [TodoItems] SET [Title] = @Title, [Description] = @Description, [IsCompleted] = @IsCompleted, [DueDate] = @DueDate, [Priority] = @Priority, [Cost] = @Cost WHERE [Id] = @Id",
+            todoItemDto);
 
-            return result > 0;
+        return result > 0;
     }
 
     public async Task<bool> DeleteAsync(Guid id)
@@ -98,51 +95,36 @@ public partial class TodoItemRepository(IDbConnectionFactory connectionFactory)
         using var connection = await connectionFactory.CreateConnectionAsync();
 
         var result = await connection.ExecuteAsync(
-            @"DELETE FROM TodoItems WHERE Id = @Id",
+            "DELETE FROM [TodoItems] WHERE [Id] = @Id",
             new { Id = id });
 
         return result > 0;
     }
 
-    private static readonly HashSet<string> AllowedColumns = new(StringComparer.OrdinalIgnoreCase)
+    private static (string Where, DynamicParameters Parameters) BuildFilters(Dictionary<string, object>? filters)
     {
-        "Title", "Description", "IsCompleted", "DueDate", "Priority", "Cost"
-    };
+        var where = string.Empty;
+        var parameters = new DynamicParameters();
 
-    private static (string WhereClause, Dictionary<string, object> Parameters) BuildWhereClause(
-        Dictionary<string, string>? filters)
-    {
-        var parameters = new Dictionary<string, object>();
-        if (filters is null || filters.Count == 0)
+        foreach (var (name, value) in filters ?? [])
         {
-            return (string.Empty, parameters);
-        }
-
-        var conditions = new List<string>();
-        foreach (var (key, value) in filters)
-        {
-            if (AllowedColumns.Contains(key))
+            if (Columns.TryGetValue(name, out var column))
             {
-                conditions.Add($"{key} = @Filter_{key}");
-                parameters[$"Filter_{key}"] = value;
+                where += $" AND {column} = @Filter_{name}";
+                parameters.Add($"Filter_{name}", value);
             }
         }
 
-        var whereClause = conditions.Count > 0
-            ? string.Join(" AND ", conditions)
-            : string.Empty;
-
-        return (whereClause, parameters);
+        return (where, parameters);
     }
 
-    private static string BuildOrderByClause(string? sortBy, bool sortDescending)
+    private static string BuildOrderBy(string? sortBy, bool sortDescending)
     {
-        if (string.IsNullOrEmpty(sortBy) || !AllowedColumns.Contains(sortBy))
-        {
-            return string.Empty;
-        }
-
+        const string key = "[Id]";
         var direction = sortDescending ? "DESC" : "ASC";
-        return $"{sortBy} {direction}";
+
+        return Columns.TryGetValue(sortBy ?? string.Empty, out var column) && column != key
+            ? $"{column} {direction}, {key}"
+            : $"{key} {direction}";
     }
 }

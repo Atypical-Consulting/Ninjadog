@@ -18,7 +18,7 @@ using FastEndpoints;
 
 namespace TestApp.Api.Endpoints;
 
-public partial class GetPostsByAuthorEndpoint(IPostService postService)
+public partial class GetPostsByAuthorEndpoint(IAuthorService authorService, IPostService postService)
     : EndpointWithoutRequest<GetAllPostsResponse>
 {
     public override void Configure()
@@ -29,11 +29,18 @@ public partial class GetPostsByAuthorEndpoint(IPostService postService)
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var authorId = Route<string>("authorId");
-        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
-        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? ps : 10;
+        var authorId = Route<Guid>("authorId");
+        if (await authorService.GetAsync(authorId) is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
 
-        var (posts, totalCount) = await postService.GetAllAsync(page, pageSize);
+        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
+        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? Math.Min(ps, 100) : 10;
+
+        var (posts, totalCount) = await postService.GetAllAsync(
+            page, pageSize, new Dictionary<string, object> { ["AuthorId"] = authorId });
         var postsResponse = posts.ToPostsResponse(page, pageSize, totalCount);
         await Send.OkAsync(postsResponse, ct);
     }

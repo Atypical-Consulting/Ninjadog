@@ -16,49 +16,27 @@ using TestApp.Api.Middleware;
 using TestApp.Api.Auth;
 using Serilog;
 
-Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console()
-    .CreateBootstrapLogger();
+var builder = WebApplication.CreateBuilder(args);
+var services = builder.Services;
+var config = builder.Configuration;
 
-try
-{
-    var builder = WebApplication.CreateBuilder(args);
-    var services = builder.Services;
-    var config = builder.Configuration;
+builder.Host.UseSerilog((context, loggerConfig) =>
+    loggerConfig.ReadFrom.Configuration(context.Configuration));
 
-    builder.Host.UseSerilog((context, loggerConfig) =>
-        loggerConfig.ReadFrom.Configuration(context.Configuration));
+services.AddJwtAuthentication(config, builder.Environment);
+services.AddAuthorizationPolicies();
 
+services.AddNinjadog(config);
 
-    services.AddJwtAuthentication(config);
-    services.AddAuthorizationPolicies();
+var app = builder.Build();
 
-    services.AddNinjadog(config);
+app.UseMiddleware<RequestCorrelationMiddleware>();
+app.UseSerilogRequestLogging();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseNinjadog();
 
-    var app = builder.Build();
+await app.Services.GetRequiredService<DatabaseInitializer>().InitializeAsync();
+await app.Services.GetRequiredService<UserInitializer>().InitializeAsync();
 
-    app.UseMiddleware<RequestCorrelationMiddleware>();
-    app.UseSerilogRequestLogging();
-    app.UseAuthentication();
-    app.UseAuthorization();
-    app.UseNinjadog();
-
-    await app.Services
-        .GetRequiredService<DatabaseInitializer>()
-        .InitializeAsync()
-        .ConfigureAwait(false);
-
-    await app.Services
-        .GetRequiredService<UserInitializer>()
-        .InitializeAsync()
-        .ConfigureAwait(false);
-    app.Run();
-}
-catch (Exception ex)
-{
-    Log.Fatal(ex, "Application terminated unexpectedly");
-}
-finally
-{
-    await Log.CloseAndFlushAsync();
-}
+await app.RunAsync();
