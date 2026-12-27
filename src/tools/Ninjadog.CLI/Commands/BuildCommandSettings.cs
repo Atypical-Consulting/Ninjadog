@@ -9,7 +9,7 @@ internal sealed class BuildCommandSettings : CommandSettings
     public bool Check { get; init; }
 
     [CommandOption("--force")]
-    [Description("Overwrite generated files that were edited by hand.")]
+    [Description("Overwrite generated files that were edited by hand, and delete those that are no longer needed.")]
     public bool Force { get; init; }
 
     [CommandOption("--json")]

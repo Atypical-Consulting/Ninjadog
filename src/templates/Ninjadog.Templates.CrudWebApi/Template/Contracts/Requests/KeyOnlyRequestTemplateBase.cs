@@ -21,6 +21,8 @@ public abstract class KeyOnlyRequestTemplateBase
         var content =
             $$"""
 
+              using FastEndpoints;
+
               {{WriteFileScopedNamespace(ns)}}
 
               /// <summary>
@@ -28,6 +30,7 @@ public abstract class KeyOnlyRequestTemplateBase
               /// </summary>
               public partial class {{className}}
               {
+                  [RouteParam]
                   public {{CSharp.TypeName(entityKey.Type)}} {{entityKey.PascalKey}} { get; init; }{{(CSharp.IsReferenceType(entityKey.Type) ? " = default!;" : string.Empty)}}
               }
               """;

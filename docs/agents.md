@@ -75,7 +75,7 @@ The server talks over stdin and stdout. It has four tools.
 | `ninjadog_preview` | `config`, optional `paths` | Lists the files that a build would generate, and returns the content of those in `paths`. Writes nothing |
 | `ninjadog_build` | `projectDirectory` (absolute), optional `config`, `force`, `check` | Generates the project on disk |
 
-With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the project. It does so only when the configuration is valid, and it puts the previous file back when the build is refused. **An entity that is missing from the new `config` loses its generated files**, so an agent must send the full configuration, not only the change. Without `config`, the tool builds the file that is there.
+With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the project. It does so only when the configuration is valid, and it puts the previous file back when the build is refused. When the build stops halfway, for example on a full disk, the new file stays: fix the cause and build again. **An entity that is missing from the new `config` loses its generated files**, so an agent must send the full configuration, not only the change. Without `config`, the tool builds the file that is there.
 
 `check` cannot be combined with `config`.
 
@@ -84,7 +84,7 @@ With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the projec
 - A home directory, or a parent of it, as `projectDirectory`.
 - An `outputPath` or a seed CSV file outside the project directory.
 
-`ninjadog_validate` and `ninjadog_preview` do not know the project directory, so they do not read seed CSV files. `ninjadog_build` checks them.
+`ninjadog_validate` and `ninjadog_preview` do not know the project directory, so they do not read seed CSV files. When there is one, they ignore all seed data, and `ninjadog_build` checks it.
 
 ## The report
 
@@ -93,10 +93,10 @@ With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the projec
 | Field | Meaning |
 |---|---|
 | `success` | `false` when something stopped the build, or when `--check` found a difference |
-| `digest` | One hash for the whole output. Equal digests mean equal files |
+| `digest` | One hash for the whole output. Equal digests mean equal files. `null` when nothing was generated, or when the build stopped halfway |
 | `outputDirectory` | Where the files are |
 | `dryRun` | `true` when nothing was written |
-| `created`, `updated`, `deleted` | Paths |
+| `created`, `updated`, `deleted` | Paths. When `diagnostics` has the code `INCOMPLETE`, only what was done before the build stopped |
 | `unchanged` | A number |
 | `conflicts` | Generated files that someone edited. When it is not empty, nothing was written |
 | `diagnostics` | `code`, `message`, `severity` and `path`. The codes are in [Validation](/Ninjadog/validation) |

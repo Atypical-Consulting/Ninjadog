@@ -1,3 +1,5 @@
+using Ninjadog.Settings.Validation;
+
 namespace Ninjadog.Engine;
 
 /// <summary>
@@ -17,6 +19,16 @@ public sealed record WriteResult(
     IReadOnlyList<string> Deleted,
     IReadOnlyList<string> Conflicts)
 {
+    /// <summary>
+    /// Gets what the user should look at, although nothing is wrong with the generated files.
+    /// </summary>
+    public IReadOnlyList<ValidationDiagnostic> Warnings { get; init; } = [];
+
+    /// <summary>
+    /// Gets the reason why the writing stopped halfway, or null when it did not. The lists then have what was done.
+    /// </summary>
+    public string? Error { get; init; }
+
     /// <summary>
     /// Gets a value indicating whether the directory differs from what is generated.
     /// </summary>

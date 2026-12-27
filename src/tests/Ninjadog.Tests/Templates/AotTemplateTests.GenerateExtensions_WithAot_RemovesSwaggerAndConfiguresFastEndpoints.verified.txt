@@ -55,7 +55,7 @@ public static class NinjadogExtensions
     {
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            // A conflict is the fault of the client: no stack trace in the log
+            // The fault of the client: no stack trace in the log
             SuppressDiagnosticsCallback = ctx => ctx.Exception is SqliteException { SqliteErrorCode: 19 },
             ExceptionHandler = async ctx =>
             {

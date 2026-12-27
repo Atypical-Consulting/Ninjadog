@@ -65,6 +65,19 @@ internal static class DatabaseProviderHelper
     }
 
     /// <summary>
+    /// Returns the pattern of the exception for a value that the column cannot store, or null when there is none.
+    /// </summary>
+    internal static string? GetInvalidDataPattern(string? provider)
+    {
+        return provider switch
+        {
+            "postgresql" => "PostgresException { SqlState: ['2', '2', ..] }",
+            "sqlserver" => "SqlException { Number: 2628 or 8023 or 8115 or 8152 }",
+            _ => null
+        };
+    }
+
+    /// <summary>
     /// Returns the connection string for local development. It matches the generated docker-compose.yml.
     /// </summary>
     internal static string GetConnectionString(string projectName, string? provider, string? host = null)

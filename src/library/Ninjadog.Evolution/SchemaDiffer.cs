@@ -24,7 +24,7 @@ public static class SchemaDiffer
         var configChanges = CompareConfig(previous.Config, current.Config);
         var enumChanges = CompareEnums(previous.Enums, current.Enums);
 
-        return new SchemaDiff(entityChanges, configChanges, enumChanges);
+        return new SchemaDiff(previous, entityChanges, configChanges, enumChanges);
     }
 
     private static List<EntityDiff> CompareEntities(

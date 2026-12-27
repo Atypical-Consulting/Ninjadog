@@ -20,6 +20,8 @@ public sealed class UpdateRequestTemplate
         var content =
             $$"""
 
+              using FastEndpoints;
+
               {{WriteFileScopedNamespace(ns)}}
 
               /// <summary>
@@ -27,7 +29,7 @@ public sealed class UpdateRequestTemplate
               /// </summary>
               public partial class {{st.ClassUpdateModelRequest}}
               {
-              {{EntityCode.GenerateRequestProperties(entity, includeKey: true)}}
+              {{EntityCode.GenerateRequestProperties(entity, includeKey: true, keyAttribute: "[RouteParam]")}}
               }
               """;
 

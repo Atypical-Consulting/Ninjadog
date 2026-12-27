@@ -17,7 +17,7 @@ public static class MigrationSqlGenerator
     /// Generates migration operations for the given schema diff.
     /// </summary>
     /// <param name="diff">The schema diff to generate SQL for.</param>
-    /// <param name="settings">The current settings, used for provider and entity context.</param>
+    /// <param name="settings">The current settings.</param>
     /// <returns>A list of migration operations.</returns>
     public static IReadOnlyList<MigrationOperation> Generate(SchemaDiff diff, NinjadogSettings settings)
     {
@@ -42,6 +42,7 @@ public static class MigrationSqlGenerator
         private readonly NinjadogConfiguration _config = settings.Config;
         private readonly string _provider = settings.Config.DatabaseProvider;
         private readonly List<NinjadogEntityWithKey> _entities = settings.Entities.FromKeys().ParentsFirst();
+        private readonly List<NinjadogEntityWithKey> _previousEntities = diff.Previous.Entities.FromKeys().ParentsFirst();
         private readonly HashSet<string> _addedEntities = [.. diff.AddedEntities.Select(e => e.EntityKey)];
 
         private string AddKeyword => _provider == "sqlserver" ? "ADD" : "ADD COLUMN";
@@ -51,8 +52,9 @@ public static class MigrationSqlGenerator
             // Parents first, so that a foreign key always finds its table.
             return _entities.Where(e => _addedEntities.Contains(e.Key)).Select(CreateTable)
                 .Concat(diff.ModifiedEntities.SelectMany(AlterTable))
-                .Concat(diff.EntityChanges.Where(e => e.Kind != ChangeKind.Removed).SelectMany(ChangeRelationships))
-                .Concat(diff.RemovedEntities.Select(DropTable))
+                .Concat(ChangeForeignKeys())
+                .Concat(ChangeEnums())
+                .Concat(DropTables())
                 .Concat(ChangeFeatures());
         }
 
@@ -78,23 +80,70 @@ public static class MigrationSqlGenerator
                 TableSql.CreateTable(entity, _entities, _config) + ";");
         }
 
-        private MigrationOperation DropTable(EntityDiff entity)
+        private IEnumerable<MigrationOperation> DropTables()
         {
-            var table = Table(entity.EntityKey);
-            var sql = $"DROP TABLE IF EXISTS {Quote(table)}{(_provider == "postgresql" ? " CASCADE" : string.Empty)};";
+            var kept = _previousEntities.Select(e => e.Key).ToHashSet();
+            var removed = diff.RemovedEntities.Select(e => e.EntityKey).ToHashSet();
 
-            return new MigrationOperation(
-                $"Drop table {table}",
-                DropConstraints(table, null) + sql);
+            // Children first, so that no foreign key points to the table that goes.
+            foreach (var entity in _previousEntities.Where(e => removed.Contains(e.Key)).Reverse())
+            {
+                var table = entity.StringTokens.Models;
+                var description = $"Drop table {table}";
+                var sql = $"DROP TABLE IF EXISTS {Quote(table)}{(_provider == "postgresql" ? " CASCADE" : string.Empty)};";
+                var child = _previousEntities.Find(e => e.Key != entity.Key && kept.Contains(e.Key) && e.GetParents(_previousEntities).Any(x => x.Parent.Key == entity.Key));
+                if (_provider == "sqlite" && child is not null)
+                {
+                    yield return Todo(description, $"The foreign key of {child.StringTokens.Models} still points to this table. Create {child.StringTokens.Models} again without it, then run:\n-- {sql}");
+                    continue;
+                }
+
+                kept.Remove(entity.Key);
+                yield return new MigrationOperation(description, DropConstraints(table, null) + sql, IsWarning: true);
+            }
         }
 
         private IEnumerable<MigrationOperation> AlterTable(EntityDiff diffOfEntity)
         {
             var entity = _entities.Single(e => e.Key == diffOfEntity.EntityKey);
+            var table = entity.StringTokens.Models;
 
-            return diffOfEntity.AddedProperties.Select(p => AddColumn(entity, p))
-                .Concat(diffOfEntity.RemovedProperties.Select(p => DropColumn(entity.StringTokens.Models, new(p.PropertyName, p.Before!))))
-                .Concat(diffOfEntity.ModifiedProperties.SelectMany(p => AlterColumn(entity, p)));
+            if (diffOfEntity.PropertyChanges.Any(IsKeyChange))
+            {
+                yield return Todo($"Change the key of {table}", "The primary key changed: the table, and those that refer to it, must be created again.");
+            }
+
+            foreach (var change in diffOfEntity.PropertyChanges.Where(p => !IsKeyChange(p)).OrderBy(p => p.Kind))
+            {
+                var operation = change.Kind switch
+                {
+                    ChangeKind.Added => AddColumn(entity, change),
+                    ChangeKind.Removed => DropColumn(diffOfEntity.EntityKey, table, new(change.PropertyName, change.Before!)),
+                    _ => AlterColumn(entity, change)
+                };
+
+                if (operation is not null)
+                {
+                    yield return operation;
+                }
+            }
+        }
+
+        private bool IsKeyChange(PropertyDiff change)
+        {
+            var (before, after) = (change.Before, change.After);
+            return (before?.IsKey == true || after?.IsKey == true)
+                && (before?.IsKey != after?.IsKey || DbType(before!.Type, true) != DbType(after!.Type, true));
+        }
+
+        private string DbType(string type, bool indexed)
+        {
+            return DatabaseProviderHelper.MapToDbType(type, _provider, indexed);
+        }
+
+        private bool WasForeignKey(string entityKey, string propertyName)
+        {
+            return _previousEntities.Single(e => e.Key == entityKey).GetParents(_previousEntities).Any(x => x.ForeignKey.Key == propertyName);
         }
 
         private MigrationOperation AddColumn(NinjadogEntityWithKey entity, PropertyDiff change)
@@ -118,96 +167,148 @@ public static class MigrationSqlGenerator
                 IsWarning: isBlocked);
         }
 
-        private MigrationOperation DropColumn(string table, NinjadogEntityPropertyWithKey property)
+        private MigrationOperation DropColumn(string entityKey, string table, NinjadogEntityPropertyWithKey property)
         {
-            return new MigrationOperation(
-                $"Drop column {property.PascalKey} from {table}",
-                DropConstraints(table, property.PascalKey) + $"ALTER TABLE {Quote(table)} DROP COLUMN {Quote(property.PascalKey)};");
+            var description = $"Drop column {property.PascalKey} from {table}";
+            return _provider == "sqlite" && WasForeignKey(entityKey, property.Key)
+                ? Todo(description, "SQLite cannot drop a column that has a foreign key: the table must be created again.")
+                : new MigrationOperation(description, DropColumnSql(table, property.PascalKey), IsWarning: true);
         }
 
-        private IEnumerable<MigrationOperation> AlterColumn(NinjadogEntityWithKey entity, PropertyDiff change)
+        private string DropColumnSql(string table, string column)
+        {
+            return DropConstraints(table, column) + $"ALTER TABLE {Quote(table)} DROP COLUMN {Quote(column)};";
+        }
+
+        private MigrationOperation? AlterColumn(NinjadogEntityWithKey entity, PropertyDiff change)
         {
             var table = entity.StringTokens.Models;
             var (before, after) = (change.Before!, change.After!);
             var name = new NinjadogEntityPropertyWithKey(change.PropertyName, after).PascalKey;
 
-            if (before.IsKey != after.IsKey)
-            {
-                yield return Todo($"Change the key of {table} ({name})", "The primary key changed: the table must be created again.");
-                yield break;
-            }
-
-            var indexed = after.IsKey || entity.GetParents(_entities).Any(x => x.ForeignKey.Key == change.PropertyName);
-            var type = DatabaseProviderHelper.MapToDbType(after.Type, _provider, indexed);
-            var typeChanged = type != DatabaseProviderHelper.MapToDbType(before.Type, _provider, indexed);
+            var isForeignKey = entity.GetParents(_entities).Any(x => x.ForeignKey.Key == change.PropertyName);
+            var wasForeignKey = WasForeignKey(entity.Key, change.PropertyName);
+            var type = DbType(after.Type, isForeignKey);
+            var typeChanged = type != DbType(before.Type, wasForeignKey);
             var requiredChanged = !after.IsKey && before.Required != after.Required;
             if (!typeChanged && !requiredChanged)
             {
-                yield break;
+                return null;
             }
 
             var description = $"Change column {name} in {table} ({Describe(before)} -> {Describe(after)})";
-            var alter = $"ALTER TABLE {Quote(table)} ALTER COLUMN {Quote(name)}";
-            switch (_provider)
+            if (_provider == "sqlite")
             {
-                case "postgresql":
-                    List<string> statements = [];
-                    if (typeChanged)
-                    {
-                        statements.Add($"{alter} TYPE {type} USING {Quote(name)}::{type};");
-                    }
-
-                    if (requiredChanged)
-                    {
-                        statements.Add($"{alter} {(after.Required ? "SET" : "DROP")} NOT NULL;");
-                    }
-
-                    yield return new MigrationOperation(description, string.Join('\n', statements));
-                    break;
-
-                case "sqlserver":
-                    yield return new MigrationOperation(
-                        description, $"{alter} {type}{(after.Required || after.IsKey ? " NOT NULL" : " NULL")};");
-                    break;
-
-                default:
-                    yield return Todo(description, "SQLite does not support ALTER COLUMN: the table must be created again.");
-                    break;
+                return Todo(description, "SQLite does not support ALTER COLUMN: the table must be created again.");
             }
+
+            if (typeChanged && wasForeignKey)
+            {
+                return Todo(description, "A foreign key uses this column: drop it, change the type of both columns, then create it again.");
+            }
+
+            List<string> lines = [];
+            if (typeChanged && (CSharp.TypeName(before.Type), CSharp.TypeName(after.Type)) is not (("int", "long") or ("float", "double")))
+            {
+                lines.Add("-- This fails, or loses data, if a value does not fit the new type.");
+            }
+
+            if (requiredChanged && after.Required)
+            {
+                lines.Add($"-- This fails if a row has no {name}: give these rows a value first.");
+            }
+
+            var isWarning = lines.Count > 0;
+            var alter = $"ALTER TABLE {Quote(table)} ALTER COLUMN {Quote(name)}";
+            if (_provider == "sqlserver")
+            {
+                var constraints = typeChanged ? DropConstraints(table, name) : string.Empty;
+                lines.Add($"{constraints}{alter} {type}{(after.Required ? " NOT NULL" : " NULL")};");
+            }
+            else
+            {
+                if (typeChanged)
+                {
+                    lines.Add($"{alter} TYPE {type} USING {Quote(name)}::{type};");
+                }
+
+                if (requiredChanged)
+                {
+                    lines.Add($"{alter} {(after.Required ? "SET" : "DROP")} NOT NULL;");
+                }
+            }
+
+            return new MigrationOperation(description, string.Join('\n', lines), isWarning);
 
             static string Describe(Settings.Entities.Properties.NinjadogEntityProperty property)
                 => property.Type + (property.Required ? " required" : string.Empty);
         }
 
-        private IEnumerable<MigrationOperation> ChangeRelationships(EntityDiff parentDiff)
+        // Compares the foreign keys, not the relationships: two relationships can share one.
+        private IEnumerable<MigrationOperation> ChangeForeignKeys()
         {
-            var parent = _entities.Single(e => e.Key == parentDiff.EntityKey);
-
-            foreach (var change in parentDiff.RelationshipChanges)
+            foreach (var child in _entities.Where(e => !_addedEntities.Contains(e.Key)))
             {
-                if (change.Kind == ChangeKind.Removed)
+                var previousChild = _previousEntities.Single(e => e.Key == child.Key);
+                var before = previousChild.GetParents(_previousEntities);
+                var after = child.GetParents(_entities);
+                var table = child.StringTokens.Models;
+
+                // A removed parent, or a removed column, took its foreign key with it.
+                foreach (var (parent, foreignKey) in before.Where(x => !Has(after, x)
+                    && _entities.Exists(e => e.Key == x.Parent.Key) && child.Properties.ContainsKey(x.ForeignKey.Key)))
                 {
                     yield return Todo(
-                        $"Remove the relationship {parent.Key}.{change.RelationshipName}",
-                        "If a foreign key enforced it, the database still does: drop it if you do not want it.");
-                    continue;
+                        $"Remove the foreign key from {table}.{foreignKey.PascalKey} to {parent.StringTokens.Models}",
+                        "The database still enforces it: drop it if you do not want it.");
                 }
 
-                // A new table, or a new column, already has its foreign key.
-                var child = _entities.FirstOrDefault(e => e.Key == change.After!.RelatedEntity);
-                var foreignKey = child?.GetParents(_entities).FirstOrDefault(x => x.Parent.Key == parent.Key).ForeignKey;
-                if (foreignKey is null
-                    || _addedEntities.Contains(child!.Key)
-                    || diff.ModifiedEntities.Any(e => e.EntityKey == child.Key && e.AddedProperties.Any(p => p.PropertyName == foreignKey.Key)))
+                // A new column already has its foreign key.
+                foreach (var (parent, foreignKey) in after.Where(x => !Has(before, x) && previousChild.Properties.ContainsKey(x.ForeignKey.Key)))
                 {
-                    continue;
+                    var description = $"Add a foreign key from {table}.{foreignKey.PascalKey} to {parent.StringTokens.Models}";
+                    var sql = $"ALTER TABLE {Quote(table)} ADD FOREIGN KEY ({Quote(foreignKey.PascalKey)}) {TableSql.References(parent, _provider)};";
+                    yield return _provider == "sqlite"
+                        ? Todo(description, "SQLite cannot add a foreign key to a column: the table must be created again.")
+                        : Todo(description, $"This fails if a row refers to a parent that does not exist.\n{sql}");
                 }
+            }
 
-                var description = $"Add a foreign key from {child.StringTokens.Models}.{foreignKey.PascalKey} to {parent.StringTokens.Models}";
-                var constraint = $"FOREIGN KEY ({Quote(foreignKey.PascalKey)}) {TableSql.References(parent, _provider)}";
-                yield return _provider == "sqlite"
-                    ? Todo(description, "SQLite cannot add a foreign key to a column: the table must be created again.")
-                    : new MigrationOperation(description, $"ALTER TABLE {Quote(child.StringTokens.Models)} ADD {constraint};");
+            static bool Has(
+                List<(NinjadogEntityWithKey Parent, NinjadogEntityPropertyWithKey ForeignKey)> foreignKeys,
+                (NinjadogEntityWithKey Parent, NinjadogEntityPropertyWithKey ForeignKey) other)
+                => foreignKeys.Exists(x => x.Parent.Key == other.Parent.Key && x.ForeignKey.Key == other.ForeignKey.Key);
+        }
+
+        // The database has the position of a value, so the rows must follow when the positions change.
+        private IEnumerable<MigrationOperation> ChangeEnums()
+        {
+            foreach (var entity in _entities.Where(e => !_addedEntities.Contains(e.Key)))
+            {
+                foreach (var property in entity.Properties.FromKeys())
+                {
+                    if (!diff.Previous.Entities[entity.Key].Properties.TryGetValue(property.Key, out var previousProperty)
+                        || diff.Previous.Enums?.GetValueOrDefault(previousProperty.Type) is not { } before
+                        || settings.Enums?.GetValueOrDefault(property.Type) is not { } after
+                        || after.Take(before.Count).SequenceEqual(before))
+                    {
+                        continue;
+                    }
+
+                    var table = entity.StringTokens.Models;
+                    var column = Quote(property.PascalKey);
+                    var removed = string.Join(", ", before.Except(after));
+                    var cases = before.Select((value, i) => $"WHEN {i} THEN {(after.Contains(value) ? after.IndexOf(value) : "?")}");
+                    var sql = $"UPDATE {Quote(table)} SET {column} = CASE {column} {string.Join(' ', cases)} ELSE {column} END;";
+
+                    var reason = removed.Length == 0
+                        ? $"Run this once only, together with the new version of the application.\n{sql}"
+                        : $"Removed: {removed}. Replace each ? with the number of the value that takes its place, then run this once only:\n-- {sql}";
+
+                    yield return Todo(
+                        $"Update {property.PascalKey} in {table}: the values of {property.Type} have other numbers",
+                        reason);
+                }
             }
         }
 
@@ -233,7 +334,7 @@ public static class MigrationSqlGenerator
             {
                 var statements = columns.Select(c => enabled
                     ? $"ALTER TABLE {Quote(table)} {AddKeyword} {Quote(c.Name)} {c.Definition}{(c.Name == "CreatedAt" ? CreatedAtDefault(table) : string.Empty)};"
-                    : DropColumn(table, new(c.Name, new("DateTime"))).Sql);
+                    : DropColumnSql(table, c.Name));
 
                 yield return new MigrationOperation(
                     $"{(enabled ? "Enable" : "Disable")} {feature} on {table}",

@@ -332,86 +332,6 @@ public class SemanticValidationTests
     }
 
     [Fact]
-    public void NINJ008_PascalCaseEntityName_NoWarning()
-    {
-        var props = new NinjadogEntityProperties
-        {
-            { "Id", new NinjadogEntityProperty("Guid", IsKey: true) }
-        };
-
-        var settings = CreateSettings(new Dictionary<string, NinjadogEntity>
-        {
-            { "TodoItem", CreateEntity(props) }
-        });
-
-        var result = SemanticValidator.Validate(settings);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code == "NINJ008");
-    }
-
-    [Fact]
-    public void NINJ008_NonPascalCaseEntityName_ReturnsWarning()
-    {
-        var props = new NinjadogEntityProperties
-        {
-            { "Id", new NinjadogEntityProperty("Guid", IsKey: true) }
-        };
-
-        var settings = CreateSettings(new Dictionary<string, NinjadogEntity>
-        {
-            { "todoItem", CreateEntity(props) }
-        });
-
-        var result = SemanticValidator.Validate(settings);
-        Assert.Contains(result.Diagnostics, d => d.Code == "NINJ008" && d.Severity == ValidationSeverity.Warning);
-    }
-
-    [Fact]
-    public void NINJ009_UniqueEnumValues_NoWarning()
-    {
-        var props = new NinjadogEntityProperties
-        {
-            { "Id", new NinjadogEntityProperty("Guid", IsKey: true) }
-        };
-        var enums = new Dictionary<string, List<string>>
-        {
-            { "Status", ["Active", "Inactive", "Archived"] }
-        };
-
-        var settings = CreateSettings(
-            new Dictionary<string, NinjadogEntity>
-            {
-                { "TodoItem", CreateEntity(props) }
-            },
-            enums);
-
-        var result = SemanticValidator.Validate(settings);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code == "NINJ009");
-    }
-
-    [Fact]
-    public void NINJ009_DuplicateEnumValues_ReturnsWarning()
-    {
-        var props = new NinjadogEntityProperties
-        {
-            { "Id", new NinjadogEntityProperty("Guid", IsKey: true) }
-        };
-        var enums = new Dictionary<string, List<string>>
-        {
-            { "Status", ["Active", "Inactive", "Active"] }
-        };
-
-        var settings = CreateSettings(
-            new Dictionary<string, NinjadogEntity>
-            {
-                { "TodoItem", CreateEntity(props) }
-            },
-            enums);
-
-        var result = SemanticValidator.Validate(settings);
-        Assert.Contains(result.Diagnostics, d => d.Code == "NINJ009" && d.Severity == ValidationSeverity.Warning);
-    }
-
-    [Fact]
     public void NINJ010_UniqueSeedDataKeys_NoWarning()
     {
         var props = new NinjadogEntityProperties
@@ -731,6 +651,71 @@ public class SemanticValidationTests
         var settings = CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Id"] = new("byte[]", IsKey: true) }) });
 
         Assert.Contains(SemanticValidator.Validate(settings).Errors, d => d.Code == "NINJ001");
+    }
+
+    [Theory]
+    [InlineData("Name", "CategoryName", true)]
+    [InlineData("Name", "CategoryId", true)]
+    [InlineData("name", "categoryName", true)]
+    [InlineData("CategoryCode", "CategoryCode", true)]
+    [InlineData("CategoryCode", "CategoryCategoryCode", false)]
+    [InlineData("Name", "Name", false)]
+    public void ForeignKey_HasTheNameOfTheParentAndOfItsKey(string key, string property, bool expected)
+    {
+        var parent = CreateEntity(new() { [key] = new("string", IsKey: true) });
+        var child = CreateEntity(new() { ["Id"] = new("int", IsKey: true), [property] = new("string") });
+
+        Assert.Equal(expected ? property : null, ForeignKeys.Find("Category", parent, child));
+    }
+
+    [Fact]
+    public void NINJ016_ForeignKeyOfTwoParents_IsAnError()
+    {
+        var relationships = new NinjadogEntityRelationships { ["Lines"] = new("Line", NinjadogEntityRelationshipType.OneToMany) };
+        var settings = CreateSettings(new()
+        {
+            ["Order"] = CreateEntity(new() { ["OrderItemId"] = new("int", IsKey: true) }, relationships),
+            ["OrderItem"] = CreateEntity(new() { ["Id"] = new("int", IsKey: true) }, relationships),
+            ["Line"] = CreateEntity(new() { ["Id"] = new("int", IsKey: true), ["OrderItemId"] = new("int") }),
+        });
+
+        Assert.Contains("both 'Order' and 'OrderItem'", Assert.Single(SemanticValidator.Validate(settings).Errors).Message);
+    }
+
+    [Theory]
+    [InlineData("Guid", "6F1C0A52-3F0E-4D53-9A55-0C4F6D1B7E01", "6f1c0a52-3f0e-4d53-9a55-0c4f6d1b7e01", true)]
+    [InlineData("int", "1", "2", false)]
+    public void NINJ004_SeedRowWithoutItsParent_IsAnError(string type, string key, string reference, bool valid)
+    {
+        var author = CreateEntity(
+            new() { ["Id"] = new(type, IsKey: true) },
+            new() { ["Books"] = new("Book", NinjadogEntityRelationshipType.OneToMany) });
+        var book = CreateEntity(new() { ["Id"] = new("int", IsKey: true), ["AuthorId"] = new(type) });
+        var settings = CreateSettings(new()
+        {
+            ["Author"] = author with { SeedData = [new() { ["Id"] = key }] },
+            ["Book"] = book with { SeedData = [new() { ["Id"] = 1 }, new() { ["Id"] = 2, ["AuthorId"] = reference }] },
+        });
+
+        var result = SemanticValidator.Validate(settings);
+
+        Assert.Equal(valid, result.IsValid);
+        Assert.Equal(valid ? [] : ["$.entities.Book.seedData[1].AuthorId"], result.Errors.Select(d => d.Path));
+    }
+
+    [Theory]
+    [InlineData(1, 2, true)]
+    [InlineData(2, 1, false)]
+    public void NINJ004_SeedRowBeforeItsParentInTheSameEntity_IsAnError(int first, int second, bool valid)
+    {
+        var node = CreateEntity(
+            new() { ["Id"] = new("int", IsKey: true), ["NodeId"] = new("int") },
+            new() { ["Nodes"] = new("Node", NinjadogEntityRelationshipType.OneToMany) });
+        var rows = new[] { first, second }.Select(id => id == 1
+            ? new Dictionary<string, object> { ["Id"] = 1 }
+            : new Dictionary<string, object> { ["Id"] = 2, ["NodeId"] = 1 });
+
+        Assert.Equal(valid, SemanticValidator.Validate(CreateSettings(new() { ["Node"] = node with { SeedData = [.. rows] } })).IsValid);
     }
 
     private static NinjadogLoadedSettings CreateSettings(

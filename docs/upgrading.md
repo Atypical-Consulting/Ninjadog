@@ -35,7 +35,7 @@ Version 1.x wrote no lock file. Version 2.0 cannot know which files you edited, 
    ```
 
 4. Read `git diff`.
-5. Add the new test project to your solution, because Ninjadog does not change a solution that exists. Replace `Bookshop` with the name of your project:
+5. Add the new test project to your solution, because Ninjadog does not change a solution that exists. The build prints a `SOLUTION` warning with the command until you do. Replace `Bookshop` with the name of your project:
 
    ```bash
    dotnet sln add src/Bookshop.IntegrationTests --include-references false
@@ -61,3 +61,11 @@ Clients of a 1.x API can see these changes:
 Generated apps create missing tables. They do not change a table that exists, and some columns are different in 2.0: an optional property can now be `NULL`, and foreign keys are declared.
 
 During development, delete the `.db` file. For a database that you keep, write the migration by hand: `ninjadog evolve` compares two versions of `ninjadog.json`, and it does not know which SQL version 1.x used.
+
+With `auth`, email addresses are now stored in lowercase. Accounts that were registered with uppercase letters cannot log in until you run this once. The table is `AuthUsers` when you have an entity `User`. It fails if two accounts have the same address: decide which one to keep first.
+
+```sql
+UPDATE Users SET Email = LOWER(TRIM(Email));
+```
+
+The foreign key of a parent has the name of the parent, then the name of its key: `CategoryName` for `Category.Name`. `CategoryId` works too. If a relationship used a property with the bare name of the key, `ninjadog validate` gives the warning `NINJ016`: rename that property.

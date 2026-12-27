@@ -383,15 +383,6 @@ public class SchemaDifferTests
         diff.EnumChanges.Count.ShouldBe(1);
     }
 
-    [Fact]
-    public void None_HasNoChanges()
-    {
-        SchemaDiff.None.HasChanges.ShouldBeFalse();
-        SchemaDiff.None.EntityChanges.ShouldBeEmpty();
-        SchemaDiff.None.EnumChanges.ShouldBeEmpty();
-        SchemaDiff.None.ConfigChanges.HasChanges.ShouldBeFalse();
-    }
-
     private sealed class TestEntitiesWithExtra : NinjadogEntities
     {
         public TestEntitiesWithExtra()

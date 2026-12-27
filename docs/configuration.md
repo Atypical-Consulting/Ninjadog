@@ -71,7 +71,7 @@ This example uses most settings:
 | `version` | required | Version of your API, such as `1.0.0` |
 | `description` | required | One sentence, shown in Swagger |
 | `rootNamespace` | required | Root namespace, such as `Acme.Library` |
-| `outputPath` | `.` | Where to generate, relative to `ninjadog.json` |
+| `outputPath` | `.` | Where to generate, relative to `ninjadog.json`. Two configurations must not share it |
 | `saveGeneratedFiles` | `true` | `false` makes every build a dry run |
 
 ### features
@@ -143,6 +143,8 @@ A limit per client address. A client that goes over it gets `429`.
 
 Each enum is a name and a list of values. Use the name as the `type` of a property. In JSON, the API reads and writes an enum **as a number**, starting at 0. A list filter accepts the name or the number.
 
+The database stores the number too. **Add new values at the end.** If you insert, reorder or remove values, the rows that exist change their meaning: run [`ninjadog evolve`](/Ninjadog/cli#evolve), which writes the `UPDATE` statements.
+
 ## entities
 
 The key is the name of the entity, singular and in PascalCase. Ninjadog makes the plural for the routes and tables: `Person` gives `/people`.
@@ -190,7 +192,15 @@ A `decimal` is a floating-point number in SQLite, and has two decimals in SQL Se
 In the example, `Author` has many `Book`. Two things are needed:
 
 1. The parent declares the relationship: `relatedEntity` and `relationshipType`.
-2. The child declares the foreign key as a property: `AuthorId`, of the same type as the key of `Author`. If the key of the parent has another name than `Id`, the foreign key has that name.
+2. The child declares the foreign key as a property: `AuthorId`, of the same type as the key of `Author`. The name is the parent, then its key:
+
+   | Key of the parent | Foreign key in the child |
+   |---|---|
+   | `Author.Id` | `AuthorId` |
+   | `Category.Name` | `CategoryName` |
+   | `Order.OrderId`, which already has the name of the parent | `OrderId` |
+
+   `CategoryId` works too, when there is no `CategoryName`. A property named like the key alone (`Name`) is never a foreign key, and one property cannot be the foreign key of two parents.
 
 | `relationshipType` | What is generated |
 |---|---|
@@ -200,6 +210,8 @@ In the example, `Author` has many `Book`. Two things are needed:
 
 ### seedData
 
-Rows to insert when the app starts. A row whose key exists is left alone. Give a value for the key and for each required property.
+Rows to insert when the app starts. A row whose key exists is left alone. Give a value for the key and for each required property. A foreign key must point to a seed row of the parent; when an entity refers to itself, the parent row comes first.
+
+The rows are inserted at **every** start. Without `softDelete`, a seeded row that a client deleted comes back at the next start. With `softDelete`, it stays deleted. Remove the row from `seedData` if it must not come back.
 
 The value is a list, as in the example, or the path of a `.csv` file relative to `ninjadog.json`. The first line of the CSV has the property names. An empty cell means no value.

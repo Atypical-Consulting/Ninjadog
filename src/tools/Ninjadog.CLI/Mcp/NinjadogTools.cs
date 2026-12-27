@@ -31,7 +31,9 @@ public static class NinjadogTools
         Rules:
         - Property types: string, int, long, float, double, decimal, bool, Guid, DateTime, DateTimeOffset, DateOnly, TimeOnly, byte[], or a name from "enums". No lists: use a relationship.
         - Exactly one property per entity has "isKey": true. int and long keys are assigned by the database, Guid keys by the API.
-        - A OneToMany relationship goes on the parent, and the child needs a "{Parent}Id" property of the type of the parent's key.
+        - A OneToMany relationship goes on the parent, and the child needs a foreign key property: the parent's name then its key's name ("BookId" for Book.Id, "CategoryName" for Category.Name, "OrderId" for Order.OrderId), of the type of that key.
+        - An enum is stored as the position of its value: add new values at the end, and never reorder them.
+        - Seed rows only refer to parents that are in the seed data; a row of the same entity comes after its parent.
         - minLength, maxLength and pattern are for strings; min and max are for numbers.
         - Entity names are singular PascalCase.
         - outputPath and .csv seed files stay inside the project directory.
@@ -94,7 +96,7 @@ public static class NinjadogTools
     /// <param name="config">The configuration.</param>
     /// <returns>Whether it is valid, and the diagnostics.</returns>
     [McpServerTool(Name = "ninjadog_validate", Title = "Validate a Ninjadog config", ReadOnly = true, OpenWorld = false)]
-    [Description("Checks a config and returns { valid, diagnostics: [{ code, message, severity, path }] }. Fix every error, then call ninjadog_build. Reads and writes no file: .csv seed files are only checked by ninjadog_build.")]
+    [Description("Checks a config and returns { valid, diagnostics: [{ code, message, severity, path }] }. Fix every error, then call ninjadog_build. Reads and writes no file: with a .csv seed file, the seed data is only checked by ninjadog_build.")]
     public static CallToolResult Validate([Description(ConfigDescription)] JsonNode config)
     {
         var (_, valid, diagnostics) = Check(ToText(config), directory: null);
@@ -151,11 +153,12 @@ public static class NinjadogTools
         Writes the generated project and returns { success, digest, outputDirectory, dryRun, created, updated, unchanged, deleted, conflicts, diagnostics, nextSteps }. Building twice changes nothing.
         With config, it replaces ninjadog.json (the source of truth, keep it in git) once it is valid, and entities missing from it lose their generated files: to extend a project, read ninjadog.json and send all of it back with your change. Without config, it builds the ninjadog.json on disk.
         If a generated file was edited by hand, nothing at all is written and conflicts lists it: move that code to a separate partial file, then build again.
+        If diagnostics has INCOMPLETE, a part was written: fix the cause and build again.
         """)]
     public static CallToolResult Build(
         [Description("Absolute path of the project directory. It is created when only its last segment is missing.")] string projectDirectory,
         [Description("The whole new ninjadog.json content, as a JSON object. Omit it to use the file on disk.")] JsonNode? config = null,
-        [Description("Overwrite files edited by hand. Those edits are lost: only when the user agrees.")] bool force = false,
+        [Description("Overwrite files edited by hand, and delete those that are no longer needed. Those edits are lost: only when the user agrees.")] bool force = false,
         [Description("Write nothing, only report what differs from the ninjadog.json on disk. Not with config.")] bool check = false)
     {
         if (check && config is not null)
@@ -194,7 +197,7 @@ public static class NinjadogTools
     {
         var previous = File.Exists(configPath) ? File.ReadAllBytes(configPath) : null;
         var writes = newConfig is not null && !(previous is not null && IsSameJson(previous, newConfig));
-        var success = false;
+        var keep = false;
         try
         {
             if (writes)
@@ -204,12 +207,14 @@ public static class NinjadogTools
             }
 
             var report = NinjadogBuild.Run(configPath, new CrudTemplateManifest(), check, force);
-            success = report.Success;
+
+            // Files of the new config next to the old config would be worse than a build to run again.
+            keep = report.Success || report.IsIncomplete;
             return report;
         }
         finally
         {
-            if (writes && !success)
+            if (writes && !keep)
             {
                 if (previous is null)
                 {
@@ -252,6 +257,15 @@ public static class NinjadogTools
             return ["Nothing was written. Fix the diagnostics, then build again."];
         }
 
+        if (report.IsIncomplete)
+        {
+            return
+            [
+                $"The build stopped halfway. {ConfigFileName} and the files in created, updated and deleted were written, the others were not.",
+                "Fix the cause given in diagnostics, then call ninjadog_build again, without config. Nothing else needs a repair.",
+            ];
+        }
+
         if (report.DryRun)
         {
             return [report.Success && report.Created.Count + report.Updated.Count + report.Deleted.Count == 0
@@ -292,7 +306,9 @@ public static class NinjadogTools
             Add(outputProblem, ValidationSeverity.Error, "$.config.outputPath");
         }
 
-        foreach (var (name, node) in (config as JsonObject)?["entities"] as JsonObject ?? [])
+        var entities = (config as JsonObject)?["entities"] as JsonObject ?? [];
+        var hasUnreadSeed = false;
+        foreach (var (name, node) in entities)
         {
             if (node is not JsonObject entity || AsText(entity["seedData"]) is not { } csv)
             {
@@ -306,9 +322,15 @@ public static class NinjadogTools
             }
             else if (directory is null)
             {
-                entity.Remove("seedData");
-                Add($"'{csv}' was not read, its rows are ignored here. ninjadog_build reads it from the project directory.", ValidationSeverity.Warning, path);
+                hasUnreadSeed = true;
+                Add($"'{csv}' was not read, so all seed data is ignored here. ninjadog_build reads and checks it.", ValidationSeverity.Warning, path);
             }
+        }
+
+        // Other rows may refer to the ones that were not read.
+        foreach (var entity in entities.Select(entry => entry.Value).OfType<JsonObject>().Where(_ => hasUnreadSeed))
+        {
+            entity.Remove("seedData");
         }
 
         if (diagnostics.Exists(diagnostic => diagnostic.Severity == ValidationSeverity.Error))

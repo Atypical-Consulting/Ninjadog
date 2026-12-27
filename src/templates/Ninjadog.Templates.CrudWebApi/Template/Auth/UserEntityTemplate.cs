@@ -23,10 +23,15 @@ public class UserEntityTemplate : AuthTemplateBase
               public class User
               {
                   public string Id { get; init; } = Guid.NewGuid().ToString();
-                  public string Email { get; init; } = default!;
+
+                  // One account per address, however it is typed
+                  public string Email { get; init => field = NormalizeEmail(value); } = default!;
+
                   public string PasswordHash { get; init; } = default!;
                   public string Roles { get; init; } = string.Empty;
                   public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+
+                  public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
               }
               """;
 

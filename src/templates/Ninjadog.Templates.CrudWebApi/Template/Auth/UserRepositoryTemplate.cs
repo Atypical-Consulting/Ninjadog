@@ -38,7 +38,7 @@ public class UserRepositoryTemplate : AuthTemplateBase
                       using var connection = await connectionFactory.CreateConnectionAsync();
                       return await connection.QuerySingleOrDefaultAsync<User>(
                           {{CSharp.Literal($"SELECT {columns} {byEmail}")}},
-                          new { Email = email });
+                          new { Email = User.NormalizeEmail(email) });
                   }
 
                   public async Task<bool> ExistsAsync(string email)
@@ -46,7 +46,7 @@ public class UserRepositoryTemplate : AuthTemplateBase
                       using var connection = await connectionFactory.CreateConnectionAsync();
                       return await connection.ExecuteScalarAsync<bool>(
                           {{CSharp.Literal($"SELECT COUNT(*) {byEmail}")}},
-                          new { Email = email });
+                          new { Email = User.NormalizeEmail(email) });
                   }
 
                   public async Task CreateAsync(User user)

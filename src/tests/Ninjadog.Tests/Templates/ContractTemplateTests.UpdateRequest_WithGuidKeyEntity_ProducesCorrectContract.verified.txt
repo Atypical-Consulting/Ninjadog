@@ -4,6 +4,8 @@
 // </auto-generated>
 #nullable enable
 
+using FastEndpoints;
+
 namespace TestApp.Api.Contracts.Requests;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace TestApp.Api.Contracts.Requests;
 /// </summary>
 public partial class UpdateTodoItemRequest
 {
+    [RouteParam]
     public Guid Id { get; init; }
 
     public string? Title { get; init; }

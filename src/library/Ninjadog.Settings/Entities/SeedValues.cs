@@ -19,6 +19,23 @@ public static class SeedValues
     }
 
     /// <summary>
+    /// Gets a text that is the same for equal keys, however they are written.
+    /// </summary>
+    /// <param name="value">The cell, valid for the type.</param>
+    /// <param name="type">The configured type of the key.</param>
+    /// <returns>The text.</returns>
+    public static string Normalize(object value, string type)
+    {
+        var text = ToText(value);
+        return BuiltInTypes.Find(type) switch
+        {
+            "int" or "long" => long.Parse(text, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
+            "Guid" => Guid.Parse(text).ToString(),
+            _ => text
+        };
+    }
+
+    /// <summary>
     /// Determines whether a cell can be read as a value of the property type.
     /// </summary>
     /// <param name="value">The cell.</param>

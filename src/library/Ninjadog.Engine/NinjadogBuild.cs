@@ -49,10 +49,23 @@ public static class NinjadogBuild
             var files = NinjadogGenerator.Generate(settings, manifest);
             var result = ProjectWriter.Apply(files, outputDirectory, force, dryRun);
 
+            var diagnostics = report.Diagnostics.Concat(result.Warnings);
+            if (result.Error is not null)
+            {
+                diagnostics = diagnostics.Append(new ValidationDiagnostic(
+                    "INCOMPLETE",
+                    $"The build stopped halfway: {result.Error} Some files were written. Fix the cause and run it again.",
+                    ValidationSeverity.Error,
+                    "$"));
+            }
+
             return report with
             {
-                ExitCode = result.Conflicts.Count > 0 || (check && result.HasDrift) ? BuildReport.Drift : BuildReport.Ok,
-                Digest = result.Digest,
+                ExitCode = result.Error is not null ? BuildReport.Failed
+                    : result.Conflicts.Count > 0 || (check && result.HasDrift) ? BuildReport.Drift
+                    : BuildReport.Ok,
+                Diagnostics = [.. diagnostics],
+                Digest = result.Error is null ? result.Digest : null,
                 OutputDirectory = outputDirectory,
                 DryRun = dryRun,
                 Created = result.Created,

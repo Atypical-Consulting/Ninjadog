@@ -109,6 +109,12 @@ public sealed class NinjadogToolsTests : IDisposable
         Json(validate)["valid"]!.GetValue<bool>().ShouldBeTrue();
         Codes(validate).ShouldBe(["PATH"]);
 
+        // Rows that refer to the ones of the file are not an error either.
+        var related = Config(seedData: "items.csv");
+        related["entities"]!["Item"]!["relationships"] = JsonNode.Parse("""{ "Parts": { "relatedEntity": "Part", "relationshipType": "OneToMany" } }""");
+        related["entities"]!["Part"] = JsonNode.Parse("""{ "properties": { "Id": { "type": "int", "isKey": true }, "ItemId": { "type": "int" } }, "seedData": [{ "Id": 1, "ItemId": 1 }] }""");
+        Codes(NinjadogTools.Validate(related)).ShouldBe(["PATH"]);
+
         // A file that exists in the current directory of the server is not read either.
         var local = Path.Combine(Directory.GetCurrentDirectory(), "ninjadog-mcp-test.csv");
         File.WriteAllText(local, $"Id,Name\n1,{Secret}\n");
@@ -209,6 +215,21 @@ public sealed class NinjadogToolsTests : IDisposable
         NinjadogTools.Build(_project, extended, force: true).IsError.ShouldBe(false);
         ReadConfig().ShouldContain("Shelf");
         File.ReadAllText(entityFile).ShouldBe(generated);
+    }
+
+    [Fact]
+    public void Build_StoppedHalfway_KeepsTheNewConfig()
+    {
+        NinjadogTools.Build(_project, Config()).IsError.ShouldBe(false);
+        var config = Config();
+        config["entities"]![new string('Z', 250)] = config["entities"]!["Item"]!.DeepClone();
+
+        var result = NinjadogTools.Build(_project, config);
+
+        result.IsError.ShouldBe(true);
+        Codes(result).ShouldBe(["INCOMPLETE"]);
+        Json(result)["nextSteps"]!.ToJsonString().ShouldContain("stopped halfway");
+        ReadConfig().ShouldContain("ZZZ");
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Ninjadog.Settings.Validation;
 
 /// <summary>
 /// Validates parsed <see cref="NinjadogSettings"/> for semantic correctness.
-/// Implements checks NINJ001 through NINJ017.
+/// Implements the checks NINJ001 to NINJ017. The JSON schema already refuses what 008 and 009 were for.
 /// </summary>
 public static partial class SemanticValidator
 {
@@ -55,7 +55,6 @@ public static partial class SemanticValidator
             CheckNinj005NonBuiltInType(diagnostics, entityName, entity, settings);
             CheckNinj006MinMaxLength(diagnostics, entityName, entity);
             CheckNinj007MinMax(diagnostics, entityName, entity);
-            CheckNinj008PascalCase(diagnostics, entityName);
             CheckNinj010SeedDataKeyUniqueness(diagnostics, entityName, entity);
             CheckNinj013MemberCollisions(diagnostics, entityName, entity, settings.Config);
             CheckNinj014Constraints(diagnostics, entityName, entity);
@@ -67,7 +66,6 @@ public static partial class SemanticValidator
             CheckNinj015ReservedTypeName(diagnostics, enumName, $"$.enums.{enumName}", settings);
         }
 
-        CheckNinj009EnumUniqueness(diagnostics, settings);
         CheckNinj012SameName(diagnostics, settings);
 
         // The rules below read the key of the entities.
@@ -75,6 +73,11 @@ public static partial class SemanticValidator
         {
             CheckNinj016ForeignKeys(diagnostics, settings);
             CheckNinj017RelationshipCycles(diagnostics, settings);
+
+            if (diagnostics.All(d => d.Code is not "NINJ004"))
+            {
+                CheckNinj004SeedDataForeignKeys(diagnostics, settings);
+            }
         }
 
         var hasErrors = diagnostics.Any(d => d.Severity == ValidationSeverity.Error);
@@ -192,6 +195,52 @@ public static partial class SemanticValidator
         }
     }
 
+    /// <summary>
+    /// The database refuses a seed row whose parent is missing, and then the generated app does not start.
+    /// </summary>
+    private static void CheckNinj004SeedDataForeignKeys(List<ValidationDiagnostic> diagnostics, NinjadogSettings settings)
+    {
+        foreach (var (parentName, parent) in settings.Entities)
+        {
+            var key = parent.Properties.First(p => p.Value.IsKey);
+            var childNames = (parent.Relationships ?? []).Values.Where(r => r.HasForeignKey()).Select(r => r.RelatedEntity).Distinct();
+
+            foreach (var childName in childNames)
+            {
+                var child = settings.Entities[childName];
+                if (child.SeedData is null || ForeignKeys.Find(parentName, parent, child) is not { } foreignKey)
+                {
+                    continue;
+                }
+
+                // Rows are inserted in order, so a row of the same entity must come after its parent.
+                var isSelf = childName == parentName;
+                var problem = isSelf
+                    ? "no earlier row has this key. Put the parent row first."
+                    : $"no seed row of '{parentName}' has this key. Add that row, or change the value.";
+                var keys = (isSelf ? [] : parent.SeedData ?? []).Select(row => SeedValues.Normalize(row[key.Key], key.Value.Type)).ToHashSet();
+
+                for (var i = 0; i < child.SeedData.Count; i++)
+                {
+                    var row = child.SeedData[i];
+                    if (isSelf)
+                    {
+                        keys.Add(SeedValues.Normalize(row[key.Key], key.Value.Type));
+                    }
+
+                    if (row.TryGetValue(foreignKey, out var value) && !keys.Contains(SeedValues.Normalize(value, child.Properties[foreignKey].Type)))
+                    {
+                        diagnostics.Add(new ValidationDiagnostic(
+                            "NINJ004",
+                            $"Seed data in entity '{childName}' at index {i} has the value '{value}' for '{foreignKey}', but {problem}",
+                            ValidationSeverity.Error,
+                            $"$.entities.{childName}.seedData[{i}].{foreignKey}"));
+                    }
+                }
+            }
+        }
+    }
+
     private static void CheckNinj005NonBuiltInType(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
@@ -253,46 +302,6 @@ public static partial class SemanticValidator
                     $"Property '{propName}' in entity '{entityName}' has min ({prop.Min}) greater than max ({prop.Max}).",
                     ValidationSeverity.Error,
                     $"$.entities.{entityName}.properties.{propName}"));
-            }
-        }
-    }
-
-    private static void CheckNinj008PascalCase(
-        List<ValidationDiagnostic> diagnostics,
-        string entityName)
-    {
-        if (!PascalCaseRegex().IsMatch(entityName))
-        {
-            diagnostics.Add(new ValidationDiagnostic(
-                "NINJ008",
-                $"Entity name '{entityName}' should be PascalCase.",
-                ValidationSeverity.Warning,
-                $"$.entities.{entityName}"));
-        }
-    }
-
-    private static void CheckNinj009EnumUniqueness(
-        List<ValidationDiagnostic> diagnostics,
-        NinjadogSettings settings)
-    {
-        if (settings.Enums is null)
-        {
-            return;
-        }
-
-        foreach (var (enumName, values) in settings.Enums)
-        {
-            var seen = new HashSet<string>();
-            foreach (var value in values)
-            {
-                if (!seen.Add(value))
-                {
-                    diagnostics.Add(new ValidationDiagnostic(
-                        "NINJ009",
-                        $"Enum '{enumName}' contains duplicate value '{value}'.",
-                        ValidationSeverity.Warning,
-                        $"$.enums.{enumName}"));
-                }
             }
         }
     }
@@ -498,6 +507,8 @@ public static partial class SemanticValidator
 
     private static void CheckNinj016ForeignKeys(List<ValidationDiagnostic> diagnostics, NinjadogSettings settings)
     {
+        var parents = new Dictionary<(string Child, string ForeignKey), string>();
+
         foreach (var (parentName, parent) in settings.Entities)
         {
             foreach (var (relationshipName, relationship) in parent.Relationships ?? [])
@@ -518,9 +529,13 @@ public static partial class SemanticValidator
                 }
                 else if (foreignKey is null)
                 {
+                    var name = ForeignKeys.GetName(parentName, parent);
+                    var isKey = child.Properties.Any(p => p.Value.IsKey && p.Key.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    var advice = (isKey ? $"'{name}' is its own key: rename that key to 'Id', then add" : "Add")
+                        + $" the property '{name}' of type '{parentKey.Type}' to it.";
                     diagnostics.Add(new ValidationDiagnostic(
                         "NINJ016",
-                        $"{what} generates nothing, because '{relationship.RelatedEntity}' has no foreign key. Add the property '{ForeignKeys.GetName(parentName, parent)}' of type '{parentKey.Type}' to it.",
+                        $"{what} generates nothing, because '{relationship.RelatedEntity}' has no foreign key. {advice}",
                         ValidationSeverity.Warning,
                         path));
                 }
@@ -531,6 +546,14 @@ public static partial class SemanticValidator
                         $"Property '{foreignKey}' in entity '{relationship.RelatedEntity}' references the key of '{parentName}', so its type must be '{parentKey.Type}', not '{child.Properties[foreignKey].Type}'.",
                         ValidationSeverity.Error,
                         $"$.entities.{relationship.RelatedEntity}.properties.{foreignKey}.type"));
+                }
+                else if (!parents.TryAdd((relationship.RelatedEntity, foreignKey), parentName) && parents[(relationship.RelatedEntity, foreignKey)] is var other && other != parentName)
+                {
+                    diagnostics.Add(new ValidationDiagnostic(
+                        "NINJ016",
+                        $"Property '{foreignKey}' in entity '{relationship.RelatedEntity}' is the foreign key of both '{other}' and '{parentName}'. Rename the key of one of them, or remove a relationship.",
+                        ValidationSeverity.Error,
+                        path));
                 }
             }
         }
@@ -630,7 +653,4 @@ public static partial class SemanticValidator
 
     [GeneratedRegex(@"\A[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?\z")]
     private static partial Regex ProjectNameRegex();
-
-    [GeneratedRegex(@"^[A-Z][a-zA-Z0-9]*$")]
-    private static partial Regex PascalCaseRegex();
 }
