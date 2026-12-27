@@ -143,12 +143,12 @@ internal static class EntityCode
     /// Generates the properties of a request. A required value type uses the C# "required" keyword:
     /// a missing value is a 400, while 0 and false remain valid values.
     /// </summary>
-    internal static string GenerateRequestProperties(NinjadogEntityWithKey entity, bool includeKey)
+    internal static string GenerateRequestProperties(NinjadogEntityWithKey entity, bool includeKey, string? keyAttribute = null)
     {
         return Join(entity.Properties.FromKeys()
             .Where(p => includeKey || !p.IsKey)
-            .Select(p => GenerateProperty(
-                p, p is { IsKey: false, Required: true } && !CSharp.IsReferenceType(p.Type) ? "required " : string.Empty)));
+            .Select(p => (p.IsKey && keyAttribute is not null ? $"    {keyAttribute}\n" : string.Empty)
+                + GenerateProperty(p, p is { IsKey: false, Required: true } && !CSharp.IsReferenceType(p.Type) ? "required " : string.Empty)));
     }
 
     private static string GenerateProperty(NinjadogEntityPropertyWithKey p, string modifier = "", string setter = "init")

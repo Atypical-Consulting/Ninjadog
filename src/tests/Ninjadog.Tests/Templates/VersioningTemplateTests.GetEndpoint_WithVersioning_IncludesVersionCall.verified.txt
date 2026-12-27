@@ -18,6 +18,8 @@ public partial class GetTodoItemEndpoint(ITodoItemService todoItemService)
     public override void Configure()
     {
         Get("/todo-items/{id:guid}");
+        // No body: some clients send Content-Type: application/json all the same
+        RequestBinder(new RequestBinder<GetTodoItemRequest>(~BindingSource.JsonBody));
         AllowAnonymous();
         Version(1);
     }

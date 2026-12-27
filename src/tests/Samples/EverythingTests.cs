@@ -57,6 +57,40 @@ public class EverythingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task The_route_gives_the_key_and_nothing_else_does()
+    {
+        await PostAsync("/v1/countries", new { code = "NL", name = "Netherlands" }, HttpStatusCode.Created);
+
+        await Client.PutAsJsonAsync("/v1/countries/NL?code=BE", new { code = "BE", name = "Changed" });
+
+        Assert.Equal("Changed", (await GetAsync("/v1/countries/NL?code=FR")).GetProperty("name").GetString());
+        Assert.NotEqual("Changed", (await GetAsync("/v1/countries/BE")).GetProperty("name").GetString());
+        await PostAsync("/v1/countries", new { code = "a/b", name = "No route has this key" }, HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Get_and_delete_accept_a_json_content_type()
+    {
+        foreach (var (method, expected) in new[] { (HttpMethod.Get, HttpStatusCode.OK), (HttpMethod.Delete, HttpStatusCode.NoContent) })
+        {
+            var request = new HttpRequestMessage(method, "/v1/countries/FR") { Content = new StringContent(string.Empty, null, "application/json") };
+            Assert.Equal(expected, (await Client.SendAsync(request)).StatusCode);
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"dOpt\":1e999}")]
+    [InlineData("{\"fOpt\":-1e39}")]
+    [InlineData("{\"mOpt\":79228162514264337593543950335}")]
+    public async Task A_number_that_cannot_be_read_back_is_refused(string body)
+    {
+        var response = await Client.PostAsync("/v1/things", new StringContent(body, null, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, (await GetAsync("/v1/things")).GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
     public async Task Writing_needs_a_token_from_login()
     {
         var account = new { email = "ada@example.com", password = "long-enough", confirmPassword = "long-enough" };
@@ -64,9 +98,9 @@ public class EverythingTests : IntegrationTestBase
 
         await PostAsync("/v1/authors", new { name = "Ada" }, HttpStatusCode.Unauthorized);
         await PostAsync("/v1/api/auth/register", account, HttpStatusCode.Created);
-        await PostAsync("/v1/api/auth/register", account, HttpStatusCode.BadRequest);
+        await PostAsync("/v1/api/auth/register", account with { email = "ADA@Example.com " }, HttpStatusCode.BadRequest);
         await PostAsync("/v1/api/auth/login", new { account.email, password = "wrong-password" }, HttpStatusCode.Unauthorized);
-        var login = await PostAsync("/v1/api/auth/login", new { account.email, account.password }, HttpStatusCode.OK);
+        var login = await PostAsync("/v1/api/auth/login", new { email = "Ada@example.com", account.password }, HttpStatusCode.OK);
 
         Client.DefaultRequestHeaders.Authorization = new("Bearer", login.GetProperty("token").GetString());
         await PostAsync("/v1/authors", new { name = "Ada" }, HttpStatusCode.Created);

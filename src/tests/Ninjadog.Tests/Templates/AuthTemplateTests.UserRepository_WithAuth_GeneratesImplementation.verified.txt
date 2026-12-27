@@ -16,7 +16,7 @@ public class UserRepository(IDbConnectionFactory connectionFactory) : IUserRepos
         using var connection = await connectionFactory.CreateConnectionAsync();
         return await connection.QuerySingleOrDefaultAsync<User>(
             "SELECT [Id], [Email], [PasswordHash], [Roles], [CreatedAt] FROM [Users] WHERE [Email] = @Email",
-            new { Email = email });
+            new { Email = User.NormalizeEmail(email) });
     }
 
     public async Task<bool> ExistsAsync(string email)
@@ -24,7 +24,7 @@ public class UserRepository(IDbConnectionFactory connectionFactory) : IUserRepos
         using var connection = await connectionFactory.CreateConnectionAsync();
         return await connection.ExecuteScalarAsync<bool>(
             "SELECT COUNT(*) FROM [Users] WHERE [Email] = @Email",
-            new { Email = email });
+            new { Email = User.NormalizeEmail(email) });
     }
 
     public async Task CreateAsync(User user)

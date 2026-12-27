@@ -53,7 +53,9 @@ public sealed class GetByParentEndpointTemplate
         var ns = $"{rootNamespace}.Endpoints";
         var className = $"Get{childSt.Models}By{parentSt.Model}Endpoint";
         var fileName = Path.Combine(childSt.Model, $"{className}.cs");
-        var parentId = $"{parentSt.VarModel}Id";
+
+        // VarModel is escaped when it is a keyword, such as @event.
+        var parentId = $"{parentSt.VarModel.TrimStart('@')}Id";
 
         // A self-referencing entity needs its service only once.
         var services = parentEntity.Key == childEntity.Key

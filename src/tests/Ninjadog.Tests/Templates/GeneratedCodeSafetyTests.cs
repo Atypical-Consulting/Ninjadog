@@ -3,6 +3,7 @@ using Ninjadog.Templates.CrudWebAPI.Template;
 using Ninjadog.Templates.CrudWebAPI.Template.Auth;
 using Ninjadog.Templates.CrudWebAPI.Template.Database;
 using Ninjadog.Templates.CrudWebAPI.Template.Docker;
+using Ninjadog.Templates.CrudWebAPI.Template.Endpoints;
 using Ninjadog.Templates.CrudWebAPI.Template.IntegrationTests;
 using Ninjadog.Templates.CrudWebAPI.Template.Repositories;
 using Ninjadog.Tests.Helpers;
@@ -50,6 +51,39 @@ public class GeneratedCodeSafetyTests
         var content = new DatabaseSeederTemplate().GenerateOne(Settings("sqlite")).Content;
 
         content.ShouldContain("Title = \"It's \\\"A\\\" \\\\ B\"");
+    }
+
+    [Theory]
+    [InlineData("sqlite", null)]
+    [InlineData("postgresql", "PostgresException { SqlState: ['2', '2', ..] } => new ProblemDetails")]
+    [InlineData("sqlserver", "SqlException { Number: 2628 or 8023 or 8115 or 8152 } => new ProblemDetails")]
+    public void Extensions_AnswerABadRequestWhenTheDatabaseCannotStoreAValue(string provider, string? expected)
+    {
+        var content = new CrudWebApiExtensionsTemplate().GenerateOne(Settings(provider)).Content;
+
+        content.Contains("cannot be stored", StringComparison.Ordinal).ShouldBe(expected is not null);
+        content.ShouldContain(expected ?? "ProblemDetails");
+    }
+
+    [Fact]
+    public void GetByParent_OfAKeyword_HasNoEscapeInTheRoute()
+    {
+        var settings = NinjadogSettings.FromJsonString(
+            """
+            {
+              "config": { "name": "Shop", "version": "1.0.0", "description": "d", "rootNamespace": "Shop" },
+              "entities": {
+                "Event": {
+                  "properties": { "Id": { "type": "int", "isKey": true } },
+                  "relationships": { "Seats": { "relatedEntity": "Seat", "relationshipType": "OneToMany" } }
+                },
+                "Seat": { "properties": { "Id": { "type": "int", "isKey": true }, "EventId": { "type": "int" } } }
+              }
+            }
+            """);
+
+        new GetByParentEndpointTemplate().GenerateMany(settings).ShouldHaveSingleItem().Content
+            .ShouldContain("Get(\"/events/{eventId:int}/seats\")");
     }
 
     [Fact]

@@ -18,6 +18,8 @@ public partial class GetOrderEndpoint(IOrderService orderService)
     public override void Configure()
     {
         Get("/orders/{orderId:int}");
+        // No body: some clients send Content-Type: application/json all the same
+        RequestBinder(new RequestBinder<GetOrderRequest>(~BindingSource.JsonBody));
         AllowAnonymous();
     }
 

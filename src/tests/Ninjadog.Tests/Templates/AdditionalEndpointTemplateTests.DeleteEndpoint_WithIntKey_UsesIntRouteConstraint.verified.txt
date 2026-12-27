@@ -16,6 +16,8 @@ public partial class DeleteOrderEndpoint(IOrderService orderService)
     public override void Configure()
     {
         Delete("/orders/{orderId:int}");
+        // No body: some clients send Content-Type: application/json all the same
+        RequestBinder(new RequestBinder<DeleteOrderRequest>(~BindingSource.JsonBody));
         AllowAnonymous();
     }
 

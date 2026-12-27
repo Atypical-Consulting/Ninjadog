@@ -16,6 +16,8 @@ public partial class DeleteTodoItemEndpoint(ITodoItemService todoItemService)
     public override void Configure()
     {
         Delete("/todo-items/{id:guid}");
+        // No body: some clients send Content-Type: application/json all the same
+        RequestBinder(new RequestBinder<DeleteTodoItemRequest>(~BindingSource.JsonBody));
         AllowAnonymous();
     }
 

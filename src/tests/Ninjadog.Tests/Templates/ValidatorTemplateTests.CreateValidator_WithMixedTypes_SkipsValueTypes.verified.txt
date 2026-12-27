@@ -14,6 +14,8 @@ public partial class CreateTodoItemRequestValidator : Validator<CreateTodoItemRe
 {
     public CreateTodoItemRequestValidator()
     {
-
+        RuleFor(x => x.Cost)
+            .GreaterThanOrEqualTo(-7.9e28m)
+            .LessThanOrEqualTo(7.9e28m);
     }
 }

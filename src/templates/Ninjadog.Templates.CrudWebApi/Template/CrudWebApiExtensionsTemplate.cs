@@ -167,6 +167,18 @@ public class CrudWebApiExtensionsTemplate : NinjadogTemplate
     {
         var options = config.Aot ? "AppJsonSerializerContext.Default.ProblemDetails" : "options: null";
         var conflict = DatabaseProviderHelper.GetConflictPattern(config.DatabaseProvider);
+        var invalidData = DatabaseProviderHelper.GetInvalidDataPattern(config.DatabaseProvider);
+        var clientErrors = invalidData is null ? conflict : $"{conflict}\n                or {invalidData}";
+        var invalidDataCase = invalidData is null ? string.Empty : $$"""
+
+                                  {{invalidData}} => new ProblemDetails
+                                  {
+                                      Status = StatusCodes.Status400BadRequest,
+                                      Title = "The request has a value that cannot be stored.",
+                                      Type = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                                      Detail = "A number is out of range, a text is too long, or a character is not supported."
+                                  },
+              """;
 
         return
             $$"""
@@ -174,8 +186,8 @@ public class CrudWebApiExtensionsTemplate : NinjadogTemplate
                   {
                       app.UseExceptionHandler(new ExceptionHandlerOptions
                       {
-                          // A conflict is the fault of the client: no stack trace in the log
-                          SuppressDiagnosticsCallback = ctx => ctx.Exception is {{conflict}},
+                          // The fault of the client: no stack trace in the log
+                          SuppressDiagnosticsCallback = ctx => ctx.Exception is {{clientErrors}},
                           ExceptionHandler = async ctx =>
                           {
                               var problem = ctx.Features.Get<IExceptionHandlerFeature>()?.Error switch
@@ -199,7 +211,7 @@ public class CrudWebApiExtensionsTemplate : NinjadogTemplate
                                       Title = "The request conflicts with existing data.",
                                       Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
                                       Detail = "The record already exists, or its relation to another record would break."
-                                  },
+                                  },{{invalidDataCase}}
                                   _ => new ProblemDetails
                                   {
                                       Status = StatusCodes.Status500InternalServerError,

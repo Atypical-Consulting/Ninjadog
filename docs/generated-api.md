@@ -34,14 +34,16 @@ The last route comes from a `OneToMany` relationship. The names are plural and i
 
 | Code | When |
 |---|---|
-| `400` | The body is not valid, a filter has a wrong value, or the API version is not supported |
+| `400` | The body is not valid, a filter has a wrong value, or the API version is not supported. Also when the database cannot store a value, such as a number that is too large. Nothing is stored |
 | `401` | With `auth`: no valid token |
 | `404` | No record with this key |
 | `409` | The key exists already, or the change would break a foreign key: deleting an author who has books |
 | `429` | With `rateLimit`: too many requests |
 | `500` | An error in the server. The details are in the log, not in the answer |
 
-A `400` has `statusCode`, `message` and `errors`. `409` and `500` are [problem details](https://www.rfc-editor.org/rfc/rfc9457).
+A `400` has `statusCode`, `message` and `errors`. `409`, `500`, and a `400` that comes from the database are [problem details](https://www.rfc-editor.org/rfc/rfc9457).
+
+The key always comes from the route: an `id` in the body or in the query string is ignored. A `string` key cannot contain `/`, because no URL could reach the record.
 
 With `softDelete`, you can delete an author who has books. The books stay.
 
@@ -84,6 +86,8 @@ curl -X POST http://localhost:5084/api/auth/login -H "Content-Type: application/
 ```
 
 The second command returns `token` and `expiresAt`. Send the token as `Authorization: Bearer <token>` on `POST`, `PUT` and `DELETE`. With `UrlPath` versioning, these routes also have the prefix: `/v1/api/auth/login`.
+
+The case of an email address does not count: `Ada@Example.com` and `ada@example.com` are one account.
 
 ## Layout
 
