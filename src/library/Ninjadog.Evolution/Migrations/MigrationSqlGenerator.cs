@@ -114,7 +114,7 @@ public static class MigrationSqlGenerator
 
             return new MigrationOperation(
                 $"Add column {property.PascalKey} to {table}",
-                isBlocked ? $"-- The column is required and has no default value: this fails if the table has rows.\n{sql}" : sql,
+                isBlocked ? $"-- The column is required and has no default value: this fails if the table has rows (on SQLite, always).\n{sql}" : sql,
                 IsWarning: isBlocked);
         }
 
