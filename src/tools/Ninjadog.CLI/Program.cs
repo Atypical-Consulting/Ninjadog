@@ -1,6 +1,7 @@
 using System.Reflection;
 using Ninjadog.CLI;
 using Ninjadog.CLI.Commands;
+using Ninjadog.CLI.Mcp;
 using Ninjadog.CLI.Utilities;
 using Ninjadog.Engine;
 
@@ -68,6 +69,10 @@ app.Configure(config =>
     config.AddCommand<DocsCommand>("docs")
         .WithDescription("Opens the Ninjadog documentation website.")
         .WithExample(["docs"]);
+
+    config.AddCommand<McpCommand>("mcp")
+        .WithDescription("Runs an MCP server on standard input and output, for AI agents.")
+        .WithExample(["mcp"]);
 });
 
 try

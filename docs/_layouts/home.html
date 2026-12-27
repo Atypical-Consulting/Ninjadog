@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ninjadog -- .NET REST API Code Generator | One Config, Full API, Zero Boilerplate</title>
+  <title>Ninjadog -- Your LLM writes the JSON, Ninjadog writes the CRUD Web API</title>
   <meta name="description" content="{{ page.description | default: site.description }}">
   <link rel="canonical" href="{{ page.url | absolute_url }}">
   <link rel="icon" href="{{ '/assets/images/favicon.ico' | relative_url }}">
@@ -44,7 +44,7 @@
     },
     "license": "https://opensource.org/licenses/Apache-2.0",
     "programmingLanguage": "C#",
-    "runtimePlatform": ".NET 10"
+    "runtimePlatform": ".NET 11"
   }
   </script>
 
@@ -486,73 +486,6 @@
       margin-bottom: 3.5rem;
     }
 
-    /* ===== COMPARISON TABLE ===== */
-    .comparison {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
-      margin-top: 3rem;
-    }
-
-    @media (max-width: 768px) {
-      .comparison { grid-template-columns: 1fr; }
-    }
-
-    .comparison__card {
-      border-radius: 20px;
-      padding: 2.5rem;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .comparison__card--without {
-      background: linear-gradient(135deg, rgba(239, 68, 68, 0.05), rgba(239, 68, 68, 0.02));
-      border: 1px solid rgba(239, 68, 68, 0.15);
-    }
-
-    .comparison__card--with {
-      background: linear-gradient(135deg, rgba(0, 212, 255, 0.08), rgba(99, 102, 241, 0.05));
-      border: 1px solid var(--border-glow);
-      box-shadow: var(--glow-cyan);
-    }
-
-    .comparison__card-label {
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.15em;
-      margin-bottom: 2rem;
-    }
-
-    .comparison__card--without .comparison__card-label { color: var(--accent-red); }
-    .comparison__card--with .comparison__card-label { color: var(--accent-cyan); }
-
-    .comparison__item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0.85rem 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-    }
-
-    .comparison__item:last-child { border-bottom: none; }
-
-    .comparison__item-label {
-      font-size: 0.9rem;
-      color: var(--text-secondary);
-      font-weight: 400;
-    }
-
-    .comparison__item-value {
-      font-family: var(--font-mono);
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-
-    .comparison__card--without .comparison__item-value { color: var(--text-muted); }
-    .comparison__card--with .comparison__item-value { color: var(--accent-cyan); }
-
     /* ===== GENERATORS GRID ===== */
     .gen-grid {
       display: grid;
@@ -705,40 +638,6 @@
 
     @media (max-width: 600px) {
       .endpoint__desc { display: none; }
-    }
-
-    /* ===== STATS BAR ===== */
-    .stats {
-      display: flex;
-      justify-content: center;
-      gap: 4rem;
-      flex-wrap: wrap;
-      padding: 4rem 2rem;
-      position: relative;
-      z-index: 1;
-    }
-
-    .stat {
-      text-align: center;
-    }
-
-    .stat__number {
-      font-size: clamp(2.5rem, 5vw, 3.5rem);
-      font-weight: 900;
-      letter-spacing: -0.04em;
-      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-indigo));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      line-height: 1;
-      margin-bottom: 0.3rem;
-    }
-
-    .stat__label {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      font-weight: 500;
-      letter-spacing: 0.03em;
     }
 
     /* ===== INSTALL SECTION ===== */
@@ -983,10 +882,10 @@
     </button>
     <ul class="nav__links" id="navLinks">
       <li><a href="{{ '/getting-started' | relative_url }}">Get Started</a></li>
-      <li><a href="{{ '/architecture' | relative_url }}">Architecture</a></li>
-      <li><a href="{{ '/generators' | relative_url }}">Generators</a></li>
+      <li><a href="{{ '/agents' | relative_url }}">Agents</a></li>
+      <li><a href="{{ '/configuration' | relative_url }}">Configuration</a></li>
       <li><a href="{{ '/cli' | relative_url }}">CLI</a></li>
-      <li><a href="{{ '/examples' | relative_url }}">Examples</a></li>
+      <li><a href="{{ '/generated-api' | relative_url }}">Generated API</a></li>
       <li><a href="https://github.com/Atypical-Consulting/Ninjadog" target="_blank" rel="noopener" class="nav__cta">
         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
         GitHub
@@ -999,18 +898,17 @@
     <div class="hero__content">
       <div class="hero__badge">
         <span class="hero__badge-dot"></span>
-        {{ site.version }} &mdash; Production Ready
+        {{ site.version }}
       </div>
 
       <h1 class="hero__title">
-        <span class="hero__title-line">One config.</span>
-        <span class="hero__title-line"><span class="accent">Full REST API.</span></span>
-        <span class="hero__title-line">Zero boilerplate.</span>
+        <span class="hero__title-line">Your LLM writes the JSON.</span>
+        <span class="hero__title-line"><span class="accent">Ninjadog writes the API.</span></span>
       </h1>
 
       <p class="hero__subtitle">
-        Ninjadog uses a powerful template engine to generate your entire API stack from a single JSON config.
-        No runtime reflection, no manual wiring, no files to keep in sync.
+        Describe your data in one ninjadog.json. A .NET tool with no model inside turns it into a CRUD Web API with its tests.
+        The same JSON gives the same files.
       </p>
 
       <div class="hero__actions">
@@ -1018,9 +916,9 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           Get Started
         </a>
-        <a href="{{ '/architecture' | relative_url }}" class="btn btn--ghost">
+        <a href="{{ '/agents' | relative_url }}" class="btn btn--ghost">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-          How It Works
+          Use It from an Agent
         </a>
       </div>
 
@@ -1035,6 +933,12 @@
           </div>
           <div class="code-window__body">
             <pre><span class="punct">{</span>
+  <span class="prop">"config"</span><span class="punct">:</span> <span class="punct">{</span>
+    <span class="attr">"name"</span><span class="punct">:</span> <span class="kw">"MyApi"</span><span class="punct">,</span>
+    <span class="attr">"version"</span><span class="punct">:</span> <span class="kw">"1.0.0"</span><span class="punct">,</span>
+    <span class="attr">"description"</span><span class="punct">:</span> <span class="kw">"A small shop"</span><span class="punct">,</span>
+    <span class="attr">"rootNamespace"</span><span class="punct">:</span> <span class="kw">"MyApi"</span>
+  <span class="punct">},</span>
   <span class="prop">"entities"</span><span class="punct">:</span> <span class="punct">{</span>
     <span class="tp">"Product"</span><span class="punct">:</span> <span class="punct">{</span>
       <span class="prop">"properties"</span><span class="punct">:</span> <span class="punct">{</span>
@@ -1051,109 +955,14 @@
     </div>
   </section>
 
-  <!-- Stats -->
-  <div class="stats reveal" data-reveal>
-    <div class="stat">
-      <div class="stat__number">~33</div>
-      <div class="stat__label">Files generated</div>
-    </div>
-    <div class="stat">
-      <div class="stat__number">~10</div>
-      <div class="stat__label">Lines you write</div>
-    </div>
-    <div class="stat">
-      <div class="stat__number">0</div>
-      <div class="stat__label">Runtime reflection</div>
-    </div>
-    <div class="stat">
-      <div class="stat__number">0s</div>
-      <div class="stat__label">To full CRUD</div>
-    </div>
-  </div>
-
-  <div class="divider"></div>
-
-  <!-- Why Ninjadog -->
-  <section class="section" id="comparison">
-    <div class="section__inner">
-      <div class="reveal" data-reveal>
-        <span class="section__label">The difference</span>
-        <h2 class="section__title">Why Ninjadog?</h2>
-        <p class="section__desc">
-          Stop hand-rolling boilerplate. Annotate your entity and let the compiler do the heavy lifting.
-        </p>
-      </div>
-
-      <div class="comparison reveal" data-reveal>
-        <div class="comparison__card comparison__card--without">
-          <div class="comparison__card-label">Without Ninjadog</div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Code per entity</span>
-            <span class="comparison__item-value">~500+ lines</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Files to maintain</span>
-            <span class="comparison__item-value">20+ files</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Layer sync</span>
-            <span class="comparison__item-value">Manual</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Runtime cost</span>
-            <span class="comparison__item-value">Depends</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Reflection</span>
-            <span class="comparison__item-value">Often required</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Time to full CRUD</span>
-            <span class="comparison__item-value">Hours</span>
-          </div>
-        </div>
-
-        <div class="comparison__card comparison__card--with">
-          <div class="comparison__card-label">With Ninjadog</div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Code per entity</span>
-            <span class="comparison__item-value">~10 lines</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Files to maintain</span>
-            <span class="comparison__item-value">1 file</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Layer sync</span>
-            <span class="comparison__item-value">Automatic</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Runtime cost</span>
-            <span class="comparison__item-value">Zero</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Reflection</span>
-            <span class="comparison__item-value">None</span>
-          </div>
-          <div class="comparison__item">
-            <span class="comparison__item-label">Time to full CRUD</span>
-            <span class="comparison__item-value">Seconds</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <div class="divider"></div>
-
   <!-- What Gets Generated -->
   <section class="section" id="generators">
     <div class="section__inner">
       <div class="reveal" data-reveal>
         <span class="section__label">Generated output</span>
-        <h2 class="section__title">33 files from one entity</h2>
+        <h2 class="section__title">What you get</h2>
         <p class="section__desc">
-          Each entity defined in <code style="background:var(--bg-elevated);padding:0.15em 0.4em;border-radius:4px;font-family:var(--font-mono);font-size:0.9em;color:var(--accent-orange);">ninjadog.json</code> produces a complete, production-ready API layer.
+          A solution with a Web API and a test project. Put your own code in separate files: Ninjadog does not touch them.
         </p>
       </div>
 
@@ -1163,8 +972,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
           </div>
           <div class="gen-card__title">Endpoints</div>
-          <div class="gen-card__count">5 files</div>
-          <div class="gen-card__desc">Create, GetAll, GetOne, Update, Delete &mdash; paginated, typed routes</div>
+          <div class="gen-card__desc">Create, get, list, update and delete, with paging, sorting and filters</div>
         </div>
 
         <div class="gen-card gen-card--contracts">
@@ -1172,8 +980,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </div>
           <div class="gen-card__title">Contracts</div>
-          <div class="gen-card__count">7 files</div>
-          <div class="gen-card__desc">DTOs, request objects, and response objects for every operation</div>
+          <div class="gen-card__desc">Request and response classes for every operation</div>
         </div>
 
         <div class="gen-card gen-card--data">
@@ -1181,8 +988,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
           </div>
           <div class="gen-card__title">Data Layer</div>
-          <div class="gen-card__count">4 files</div>
-          <div class="gen-card__desc">Repository + interface, service + interface with Dapper &amp; SQLite</div>
+          <div class="gen-card__desc">Services and repositories, with SQL and Dapper</div>
         </div>
 
         <div class="gen-card gen-card--mapping">
@@ -1190,8 +996,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
           </div>
           <div class="gen-card__title">Mapping</div>
-          <div class="gen-card__count">4 files</div>
-          <div class="gen-card__desc">Domain-to-DTO, DTO-to-Domain, and contract conversions</div>
+          <div class="gen-card__desc">Conversions between contracts, entities and rows</div>
         </div>
 
         <div class="gen-card gen-card--validation">
@@ -1199,8 +1004,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
           <div class="gen-card__title">Validation</div>
-          <div class="gen-card__count">2 files</div>
-          <div class="gen-card__desc">FluentValidation for Create &amp; Update, type-aware rules</div>
+          <div class="gen-card__desc">FluentValidation rules from the constraints in the JSON</div>
         </div>
 
         <div class="gen-card gen-card--openapi">
@@ -1208,8 +1012,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           </div>
           <div class="gen-card__title">OpenAPI</div>
-          <div class="gen-card__count">5 files</div>
-          <div class="gen-card__desc">Full Swagger documentation summaries for each endpoint</div>
+          <div class="gen-card__desc">Swagger UI, with C# and TypeScript clients to download</div>
         </div>
 
         <div class="gen-card gen-card--database">
@@ -1217,22 +1020,20 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ec4899" stroke-width="2" stroke-linecap="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
           </div>
           <div class="gen-card__title">Database</div>
-          <div class="gen-card__count">2 files</div>
-          <div class="gen-card__desc">Schema initializer &amp; connection factory with type-correct columns</div>
+          <div class="gen-card__desc">Tables, foreign keys and seed data on SQLite, PostgreSQL or SQL Server</div>
         </div>
 
         <div class="gen-card gen-card--clients">
           <div class="gen-card__icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="2" stroke-linecap="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
           </div>
-          <div class="gen-card__title">Project Setup</div>
-          <div class="gen-card__count">4 files</div>
-          <div class="gen-card__desc">Program.cs, appsettings.json, DI extensions, and domain entity classes</div>
+          <div class="gen-card__title">Tests and Docker</div>
+          <div class="gen-card__desc">Integration tests over HTTP, a Dockerfile and a compose file</div>
         </div>
       </div>
 
-      <a href="{{ '/generators' | relative_url }}" class="docs-link">
-        Browse all generators
+      <a href="{{ '/generated-api' | relative_url }}" class="docs-link">
+        Read the HTTP contract
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </a>
     </div>
@@ -1245,9 +1046,9 @@
     <div class="section__inner">
       <div class="reveal" data-reveal>
         <span class="section__label">See it in action</span>
-        <h2 class="section__title">Build &amp; run. That's it.</h2>
+        <h2 class="section__title">Build it, test it, run it</h2>
         <p class="section__desc">
-          Annotate your class, run <code style="background:var(--bg-elevated);padding:0.15em 0.4em;border-radius:4px;font-family:var(--font-mono);font-size:0.9em;color:var(--accent-green);">dotnet build</code>, and your full CRUD API is ready.
+          Write <code style="background:var(--bg-elevated);padding:0.15em 0.4em;border-radius:4px;font-family:var(--font-mono);font-size:0.9em;color:var(--accent-green);">ninjadog.json</code>, or let your agent write it. The rest is three commands.
         </p>
       </div>
 
@@ -1260,18 +1061,15 @@
             <span class="code-window__filename">Terminal</span>
           </div>
           <div class="code-window__body">
-            <pre><span class="cm"># Initialize a new project</span>
-<span class="tp">$</span> ninjadog init
-<span class="str">Ninjadog settings file created successfully.</span>
-
-<span class="cm"># Generate the API</span>
+            <pre><span class="cm"># Generate the code</span>
 <span class="tp">$</span> ninjadog build
-<span class="str">Build succeeded.</span>
-<span class="cm">    33 files generated for Product</span>
 
-<span class="cm"># Run the API</span>
-<span class="tp">$</span> cd src/applications/MyApi && dotnet run
-<span class="str">Now listening on: https://localhost:5001</span></pre>
+<span class="cm"># Test it</span>
+<span class="tp">$</span> dotnet test
+
+<span class="cm"># Run it</span>
+<span class="tp">$</span> dotnet run --project src/MyApi.CrudWebAPI
+<span class="str">Now listening on: http://localhost:5084</span></pre>
           </div>
         </div>
 
@@ -1307,10 +1105,7 @@
       <div class="note-callout reveal" data-reveal>
         <svg class="note-callout__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
         <span class="note-callout__text">
-          Route constraints are generated automatically based on your key type &mdash;
-          <code style="font-family:var(--font-mono);color:var(--accent-cyan);">:guid</code> for <code style="font-family:var(--font-mono);color:var(--accent-cyan);">Guid</code>,
-          <code style="font-family:var(--font-mono);color:var(--accent-cyan);">:int</code> for <code style="font-family:var(--font-mono);color:var(--accent-cyan);">int</code>,
-          and untyped for <code style="font-family:var(--font-mono);color:var(--accent-cyan);">string</code>.
+          Edited a generated file by mistake? The next build stops and writes nothing, so your edit is not lost.
         </span>
       </div>
     </div>
@@ -1321,8 +1116,8 @@
   <!-- Install / CTA -->
   <section class="cta-bottom">
     <div class="cta-bottom__box reveal" data-reveal>
-      <h2 class="cta-bottom__title">Ready to ship faster?</h2>
-      <p class="cta-bottom__desc">Get started in under 2 minutes. One config, one command, full API.</p>
+      <h2 class="cta-bottom__title">Install it</h2>
+      <p class="cta-bottom__desc">You need the .NET 11 SDK. The generated apps target .NET 10.</p>
 
       <div class="install-block">
         <div class="install-cmd">
@@ -1334,9 +1129,9 @@
         </div>
         <div style="display:flex;justify-content:center;gap:1rem;flex-wrap:wrap;">
           <a href="{{ '/getting-started' | relative_url }}" class="btn btn--primary">
-            Get Started in 2 Minutes
+            Get Started
           </a>
-          <a href="https://www.nuget.org/packages/Ninjadog.Engine" target="_blank" rel="noopener" class="btn btn--ghost">
+          <a href="https://www.nuget.org/packages/Ninjadog" target="_blank" rel="noopener" class="btn btn--ghost">
             View on NuGet
           </a>
         </div>
@@ -1355,7 +1150,7 @@
         <li><a href="{{ '/getting-started' | relative_url }}">Docs</a></li>
         <li><a href="{{ '/contributing' | relative_url }}">Contributing</a></li>
         <li><a href="https://github.com/Atypical-Consulting/Ninjadog" target="_blank" rel="noopener">GitHub</a></li>
-        <li><a href="https://www.nuget.org/packages/Ninjadog.Engine" target="_blank" rel="noopener">NuGet</a></li>
+        <li><a href="https://www.nuget.org/packages/Ninjadog" target="_blank" rel="noopener">NuGet</a></li>
       </ul>
       <div class="footer__copy">
         Built by <a href="https://github.com/Atypical-Consulting">Atypical Consulting</a> &mdash; Apache 2.0

@@ -4,7 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What is Ninjadog?
 
-Ninjadog is a .NET CLI tool that generates CRUD Web API boilerplate from a single `ninjadog.json` config file. It produces ~30 files per entity (endpoints, DTOs, validators, repositories, database initializers, etc.) using a template engine.
+Ninjadog is a .NET CLI tool and an MCP server. It generates a complete CRUD Web API, with its integration tests, from one `ninjadog.json`. An LLM (or a person) writes the JSON; there is no model in the generator.
+
+What it sells is determinism. Never break these:
+
+- The same tool version and the same input give the same bytes, on every OS and culture.
+- A generated file that was edited by hand is never overwritten or deleted without `--force`. A file that Ninjadog did not generate is never touched.
+- The exit codes are true: 0 done, 1 invalid or failed, 2 no config file, 3 conflict or drift.
 
 ## Build & Test
 
@@ -43,20 +49,29 @@ After a change under `src/tools/Ninjadog.CLI/WebUI/`, run `web-ui` and commit `d
 
 - `Directory.Build.props` and `Directory.Packages.props` — at the root only, no nested file and no `<Import>`. Package versions live in the second one; `build.cs` reads both.
 - `.editorconfig` — the portfolio's house file, then a Ninjadog section with the rules switched off here. No severity above `warning`; warnings fail the build.
+- `.claude-plugin/` and `skills/ninjadog/` — the Claude Code plugin: the skill and the MCP server. Check with `claude plugin validate .`
+- `docs/` — the Jekyll site. Every complete JSON config in the docs must pass `ninjadog validate --strict`
 - `docs/adr/` — the portfolio's decisions, copied byte for byte: never edit them here.
 
 ## Architecture
 
-**Template pipeline:** `ninjadog.json` → `NinjadogSettings` (record) → `NinjadogEngine` → `NinjadogTemplate.GenerateOne()`/`GenerateMany()` → `NinjadogContentFile` → output processors write to disk.
+**Pipeline:** `ninjadog.json` → `NinjadogConfigValidator` (JSON schema, then the `NINJ0xx` rules) → `NinjadogGenerator.Generate` (pure: settings in, files out, in memory) → `ProjectWriter.Apply` (compares with the disk and `ninjadog.lock.json`, then writes) → `BuildReport`.
+
+`NinjadogBuild` is the one entry point: the CLI, the web UI and the MCP server all call it.
 
 **Key layers:**
-- `Ninjadog.Settings` — Parses `ninjadog.json` into `NinjadogSettings` (Config + Entities + Enums)
-- `Ninjadog.Engine.Core` — Base `NinjadogTemplate` abstraction, domain events, `NinjadogContentFile`
-- `Ninjadog.Engine` — Orchestration: loads templates from manifest, runs pipeline
-- `Ninjadog.Templates.CrudWebApi` — All code-gen templates, registered via `CrudTemplates`/`CrudTemplateManifest`
-- `Ninjadog.CLI` — Spectre.Console.Cli commands: `init`, `build`, `validate`, `ui`, `add-entity`
+- `Ninjadog.Settings` — the model of `ninjadog.json`, its embedded schema and its validation
+- `Ninjadog.Engine.Core` — the `NinjadogTemplate` base class and `NinjadogContentFile`
+- `Ninjadog.Engine` — `NinjadogBuild`, `NinjadogGenerator`, `ProjectScaffold` (csproj, slnx), `ProjectWriter` (the only code that writes a generated project)
+- `Ninjadog.Evolution` — the diff and the SQL behind `ninjadog evolve`
+- `Ninjadog.Templates.CrudWebApi` — the templates, registered in `CrudTemplates`; `CrudTemplateManifest` holds the package versions of the generated project
+- `Ninjadog.CLI` — Spectre.Console.Cli commands (`init`, `build`, `validate`, `add-entity`, `evolve`, `update`, `ui`, `docs`, `mcp`), the MCP tools in `Mcp/`, the web UI in `WebUI/` (frozen: fixes only)
 
-**Adding a new template:** Extend `NinjadogTemplate`, implement `GenerateOneByEntity()`, register in `CrudTemplates.cs`.
+**In a template:** no clock, no `Guid.NewGuid()` or random value, no current culture, no dependence on dictionary order, no disk access. Use `CSharp`, `EntityCode`, `TableSql` and `DatabaseProviderHelper` before you write a new helper.
+
+**Adding a new template:** Extend `NinjadogTemplate`, implement `GenerateOne()`, `GenerateMany()` or `GenerateOneByEntity()`, register it in `CrudTemplates.cs`.
+
+**Adding a setting:** the schema (`ninjadog.schema.json`), the settings record, a validation rule when a wrong value could compile badly, and `docs/configuration.md`. The `Rules` text in `Mcp/NinjadogTools.cs` is what agents read: keep it true.
 
 **Entity naming:** `NinjadogEntityWithKey.StringTokens` converts an entity key (e.g. "TodoItem") into all naming variants used in templates (PascalCase, camelCase, plural, endpoint names, etc.).
 
@@ -120,8 +135,9 @@ Every feature or bugfix follows this procedure **in order**:
 5. **Update documentation (MANDATORY)** — If the change adds or modifies user-facing behavior, you MUST update the relevant pages under `docs/` (Jekyll site) BEFORE proceeding. **Do NOT skip this step.** Common files to update:
     - `docs/cli.md` — new or changed CLI commands/flags
     - `docs/configuration.md` — new `ninjadog.json` options
-    - `docs/generators/` — new or changed templates
-    - `docs/getting-started.md` — workflow changes
+    - `docs/validation.md` — new or changed diagnostic codes
+    - `docs/generated-api.md` — anything a client of the generated API, or the owner of its code, can see
+    - `docs/agents.md` and `skills/ninjadog/SKILL.md` — MCP tools, the report, the agent workflow
     - Create new doc pages when the feature warrants its own section
 
 6. **Run all tests** — Ensure the full test suite passes:
