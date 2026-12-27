@@ -71,14 +71,14 @@ public sealed class NinjadogBuildTests : IDisposable
     }
 
     [Fact]
-    public void Generate_EnumNamedLikeAnEntity_IsAnError()
+    public void Run_EnumNamedLikeAnEntity_WritesNothing()
     {
         WriteConfig(["Item"], enums: """{ "Item": ["A"] }""");
 
         var report = Build();
 
         report.ExitCode.ShouldBe(BuildReport.Failed);
-        report.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain($"{Domain}/Item.cs");
+        report.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe("NINJ012");
         Directory.Exists(PathOf("src")).ShouldBeFalse();
     }
 
@@ -118,6 +118,64 @@ public sealed class NinjadogBuildTests : IDisposable
         Read($"{Domain}/Item.Custom.cs").ShouldBe("// mine");
         Read(".gitignore").ShouldBe("mine");
         File.Exists(PathOf("Shop.slnx")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Run_KeepsTheFilesOfEvolve()
+    {
+        WriteConfig(["Item"]);
+        Build();
+        Write(".ninjadog/state.json", "{}");
+        Write(".ninjadog/migrations/001_add-order.sql", "-- up");
+
+        var report = Build(force: true);
+
+        report.Success.ShouldBeTrue();
+        report.Deleted.ShouldBeEmpty();
+        Read(".ninjadog/state.json").ShouldBe("{}");
+        Read(".ninjadog/migrations/001_add-order.sql").ShouldBe("-- up");
+    }
+
+    [Fact]
+    public void Run_CsvSeedData_ReadsCellsAsThePropertyTypes()
+    {
+        Write("zips.csv", "Id,Code,City,Active\n007,007,true,1\n8,1.50,,FALSE\n");
+        const string json =
+            """
+            {
+              "config": { "name": "Shop", "version": "1.0.0", "description": "d", "rootNamespace": "Shop" },
+              "entities": {
+                "Zip": {
+                  "properties": {
+                    "Id": { "type": "int", "isKey": true }, "Code": { "type": "string" }, "City": { "type": "string" }, "Active": { "type": "bool" }
+                  },
+                  "seedData": "zips.csv"
+                }
+              }
+            }
+            """;
+        Write("ninjadog.json", json);
+
+        Build().Success.ShouldBeTrue();
+
+        var seeder = Read("src/Shop.CrudWebAPI/Database/DatabaseSeeder.cs");
+        seeder.ShouldContain("new { Id = 7, Code = \"007\", City = \"true\", Active = true }");
+        seeder.ShouldContain("new { Id = 8, Code = \"1.50\", Active = false }");
+    }
+
+    [Theory]
+    [InlineData("", "Microsoft.Data.Sqlite FastEndpoints.Swagger", "Npgsql Microsoft.Data.SqlClient Dapper.AOT BCrypt.Net-Next PublishAot")]
+    [InlineData(", \"database\": { \"provider\": \"postgresql\" }, \"auth\": {}", "Npgsql BCrypt.Net-Next", "Microsoft.Data.Sqlite Microsoft.Data.SqlClient")]
+    [InlineData(", \"database\": { \"provider\": \"sqlserver\" }, \"features\": { \"aot\": true }", "Microsoft.Data.SqlClient Dapper.AOT PublishAot", "Npgsql FastEndpoints.Swagger")]
+    public void Run_ReferencesOnlyThePackagesOfTheConfiguration(string config, string present, string absent)
+    {
+        WriteConfig(["Item"], config);
+        Build();
+
+        var project = Read("src/Shop.CrudWebAPI/Shop.CrudWebAPI.csproj");
+
+        present.Split(' ').ShouldAllBe(name => project.Contains(name, StringComparison.Ordinal));
+        absent.Split(' ').ShouldAllBe(name => !project.Contains(name, StringComparison.Ordinal));
     }
 
     [Fact]

@@ -63,7 +63,6 @@ public sealed class DatabaseSeederTemplate : NinjadogTemplate
             var cells = row
                 .Select(cell => (Property: properties.First(p => p.Key == cell.Key), cell.Value))
                 .Select(cell => (Name: cell.Property.PascalKey, Value: FormatValue(cell.Property, cell.Value)))
-                .Where(cell => cell.Value is not null)
                 .ToList();
 
             var columns = cells.Select(c => Quote(c.Name)).ToList();
@@ -107,21 +106,12 @@ public sealed class DatabaseSeederTemplate : NinjadogTemplate
     }
 
     /// <summary>
-    /// Formats a seed value as a C# expression of the property type, or null when the cell is empty.
+    /// Formats a seed value, which the validator has accepted, as a C# expression of the property type.
     /// </summary>
-    private static string? FormatValue(NinjadogEntityPropertyWithKey property, object value)
+    private static string FormatValue(NinjadogEntityPropertyWithKey property, object value)
     {
         var type = CSharp.TypeName(property.Type);
-        var text = value switch
-        {
-            bool b => b ? "true" : "false",
-            _ => Convert.ToString(value, CultureInfo.InvariantCulture)!
-        };
-
-        if (text == "null" || (text.Length == 0 && type != "string"))
-        {
-            return null;
-        }
+        var text = SeedValues.ToText(value);
 
         return type switch
         {

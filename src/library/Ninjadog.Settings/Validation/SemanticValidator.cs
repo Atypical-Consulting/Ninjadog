@@ -1,76 +1,39 @@
 using System.Text.RegularExpressions;
 using Ninjadog.Helpers;
+using Ninjadog.Settings.Entities;
 
 namespace Ninjadog.Settings.Validation;
 
 /// <summary>
 /// Validates parsed <see cref="NinjadogSettings"/> for semantic correctness.
-/// Implements checks NINJ001 through NINJ015.
+/// Implements checks NINJ001 through NINJ017.
 /// </summary>
 public static partial class SemanticValidator
 {
-    private static readonly HashSet<string> _builtInTypes =
-    [
-        "string",
-        "int", "Int32",
-        "long", "Int64",
-        "float", "Single",
-        "double",
-        "decimal",
-        "bool", "Boolean",
-        "Guid",
-        "DateTime", "DateTimeOffset",
-        "DateOnly", "TimeOnly",
-        "byte[]",
-        "String", "Decimal", "Double"
-    ];
-
-    private static readonly HashSet<string> _numericTypes =
-    [
-        "int", "Int32", "long", "Int64", "float", "Single", "double", "Double", "decimal", "Decimal"
-    ];
-
     /// <summary>
-    /// Names an entity or enum cannot have, because the generated code uses them unqualified: the non-generic types of the
-    /// namespaces imported by ImplicitUsings (two words at most), generated namespaces and local variables.
+    /// Names an entity or enum cannot have, because the generated code would confuse them, or the names derived from them
+    /// such as HttpResponse and IHostedService, with types it uses unqualified. The names of built-in types are reserved too.
+    /// Found by compiling an application with entities named like every type of the implicit usings.
     /// </summary>
     private static readonly HashSet<string> _reservedTypeNames =
     [
-        "Action", "Activator", "ActivatorUtilities", "ApartmentState", "AppContext", "AppDomain", "ApplicationId",
-        "ArgIterator", "Array", "AsyncCallback", "AsyncEnumerable", "Attribute", "AttributeTargets",
-        "BackgroundService", "Barrier", "BinaryReader", "BinaryWriter", "BindingAddress", "BitConverter", "Boolean",
-        "Buffer", "BufferedStream", "Byte", "CancellationToken", "Char", "CharEnumerator", "CompressedStack",
-        "ConfigurationBinder", "ConfigurationManager", "ConfigurationPath", "ConfigurationProvider",
-        "ConfigurationRoot", "ConfigurationSection", "Connection", "ConnectionInfo", "Console", "ConsoleColor",
-        "ConsoleKey", "ConsoleModifiers", "ContextCallback", "Contracts", "Convert", "CountdownEvent", "Ct", "Database",
-        "DateOnly", "DateTime", "Decimal", "Delegate", "DelegateStartup", "Directory", "DirectoryInfo", "Domain",
-        "Double", "DriveInfo", "DriveType", "Endpoint", "Endpoints", "Enum", "Enumerable", "EnumerableExecutor",
-        "EnumerableQuery", "Environment", "EnvironmentName", "Environments", "Error", "EventArgs", "EventId",
-        "Exception", "ExecutionContext", "File", "FileAccess", "FileAttributes", "FileInfo", "FileMode", "FileShare",
-        "FileStream", "Filter", "FormCollection", "FormFile", "FormattableString", "FragmentString", "GC", "Guid",
-        "Half", "HandleInheritability", "HashCode", "HeaderDictionary", "Host", "HostDefaults", "HostString", "Http",
-        "HttpClient", "HttpContent", "HttpContext", "HttpMethod", "HttpMethods", "HttpProtocol", "HttpRequest",
-        "HttpResponse", "Index", "Int128", "Int16", "Int32", "Int64", "IntPtr", "Interlocked", "KeyedService",
-        "LazyInitializer", "LinkGenerator", "LinkParser", "LoaderOptimization", "Lock", "LockCookie", "LogLevel",
-        "LoggerFactory", "LoggerMessage", "Mapping", "MatchCasing", "MatchType", "MatcherPolicy", "Math", "MathF",
-        "MemoryStream", "Message", "Microsoft", "Middleware", "MiddlewareFactory", "MidpointRounding", "ModuleHandle",
-        "Monitor", "MulticastDelegate", "MultipartContent", "Mutex", "MutexAcl", "NativeOverlapped", "NotifyFilters",
-        "Nullable", "Object", "ObjectFactory", "OperatingSystem", "Overlapped", "Parallel", "ParallelEnumerable",
-        "ParallelQuery", "Path", "PathString", "PeriodicTimer", "Program", "QueryCollection", "QueryString",
-        "Queryable", "Random", "RandomAccess", "Range", "Repositories", "Req", "RequestDelegate", "Result", "Results",
-        "Route", "RouteBase", "RouteCollection", "RouteContext", "RouteData", "RouteDirection", "RouteEndpoint",
-        "RouterMiddleware", "RoutingFeature", "SByte", "SearchOption", "SeekOrigin", "Semaphore", "SemaphoreAcl",
-        "SemaphoreSlim", "SequencePosition", "ServiceCollection", "ServiceDescriptor", "ServiceLifetime",
-        "ServiceProvider", "Services", "Single", "SpinLock", "SpinWait", "StartupBase", "StatusCodes", "Stream",
-        "StreamContent", "StreamReader", "StreamWriter", "String", "StringComparer", "StringComparison",
-        "StringContent", "StringReader", "StringWriter", "Summaries", "SynchronizationContext", "System", "Task",
-        "TaskFactory", "TaskScheduler", "TaskStatus", "TextReader", "TextWriter", "Thread", "ThreadPool",
-        "ThreadPriority", "ThreadStart", "ThreadState", "TimeOnly", "TimeProvider", "TimeSpan", "TimeZone", "Timeout",
-        "Timer", "TimerCallback", "Tuple", "Type", "TypeCode", "TypedReference", "TypedResults", "UInt128", "UInt16",
-        "UInt32", "UInt64", "Uri", "UriComponents", "UriFormat", "UriKind", "UriParser", "UriPartial", "Validation",
-        "ValueTask", "ValueTuple", "ValueType", "Version", "Void", "Volatile", "WaitCallback", "WaitHandle",
-        "WeakReference", "WebApplication"
+        "Background", "Domain", "Empty", "Error", "Hosted", "Http", "InternalError", "Keyed", "Web"
     ];
+
+    /// <summary>
+    /// Segments a root namespace cannot have, because they would hide a type or namespace that the generated code uses.
+    /// Found by compiling the same application with a namespace per name.
+    /// </summary>
+    private static readonly HashSet<string> _reservedNamespaceSegments =
+    [
+        "Assert", "CancellationToken", "ConfigurationManager", "Convert", "CultureInfo", "DatabaseInitializer",
+        "DatabaseSeeder", "DateOnly", "DateTime", "DateTimeOffset", "DateTimeStyles", "DbType", "DynamicParameters",
+        "Enum", "Enumerable", "Environment", "Exception", "FastEndpoints", "GC", "Guid", "HttpClient",
+        "HttpContext", "Math", "Microsoft", "Program", "RequestDelegate", "SqlMapper", "StatusCodes",
+        "StringComparer", "StringComparison", "System", "Task", "TimeOnly", "TimeSpan", "Uri", "WebApplication"
+    ];
+
+    private static readonly string[] _keyTypes = ["Guid", "int", "long", "string"];
 
     /// <summary>
     /// Validates the given settings for semantic correctness.
@@ -82,14 +45,13 @@ public static partial class SemanticValidator
         var diagnostics = new List<ValidationDiagnostic>();
 
         CheckNinj011Identifiers(diagnostics, settings);
-        CheckNinj012ConfigStrings(diagnostics, settings.Config);
 
         foreach (var (entityName, entity) in settings.Entities)
         {
             CheckNinj001KeyProperty(diagnostics, entityName, entity);
             CheckNinj002RelatedEntity(diagnostics, entityName, entity, settings);
             CheckNinj003SeedDataFieldNames(diagnostics, entityName, entity);
-            CheckNinj004SeedDataTypes(diagnostics, entityName, entity);
+            CheckNinj004SeedDataValues(diagnostics, entityName, entity, settings);
             CheckNinj005NonBuiltInType(diagnostics, entityName, entity, settings);
             CheckNinj006MinMaxLength(diagnostics, entityName, entity);
             CheckNinj007MinMax(diagnostics, entityName, entity);
@@ -97,15 +59,23 @@ public static partial class SemanticValidator
             CheckNinj010SeedDataKeyUniqueness(diagnostics, entityName, entity);
             CheckNinj013MemberCollisions(diagnostics, entityName, entity, settings.Config);
             CheckNinj014Constraints(diagnostics, entityName, entity);
-            CheckNinj015ReservedTypeName(diagnostics, entityName, $"$.entities.{entityName}", settings.Config);
+            CheckNinj015ReservedTypeName(diagnostics, entityName, $"$.entities.{entityName}", settings);
         }
 
         foreach (var enumName in settings.Enums?.Keys.ToList() ?? [])
         {
-            CheckNinj015ReservedTypeName(diagnostics, enumName, $"$.enums.{enumName}", settings.Config);
+            CheckNinj015ReservedTypeName(diagnostics, enumName, $"$.enums.{enumName}", settings);
         }
 
         CheckNinj009EnumUniqueness(diagnostics, settings);
+        CheckNinj012SameName(diagnostics, settings);
+
+        // The rules below read the key of the entities.
+        if (diagnostics.All(d => d.Code is not ("NINJ001" or "NINJ002")))
+        {
+            CheckNinj016ForeignKeys(diagnostics, settings);
+            CheckNinj017RelationshipCycles(diagnostics, settings);
+        }
 
         var hasErrors = diagnostics.Any(d => d.Severity == ValidationSeverity.Error);
         return new SchemaValidationResult(!hasErrors, diagnostics);
@@ -114,7 +84,7 @@ public static partial class SemanticValidator
     private static void CheckNinj001KeyProperty(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity)
     {
         var keyCount = entity.Properties.Count(p => p.Value.IsKey);
 
@@ -126,12 +96,21 @@ public static partial class SemanticValidator
                 ValidationSeverity.Error,
                 $"$.entities.{entityName}.properties"));
         }
+
+        foreach (var (name, key) in entity.Properties.Where(p => p.Value.IsKey && BuiltInTypes.Find(p.Value.Type) is { } type && !_keyTypes.Contains(type)))
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                "NINJ001",
+                $"Key '{name}' in entity '{entityName}' has the type '{key.Type}'. The type of a key must be {string.Join(", ", _keyTypes)}.",
+                ValidationSeverity.Error,
+                $"$.entities.{entityName}.properties.{name}.type"));
+        }
     }
 
     private static void CheckNinj002RelatedEntity(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity,
+        NinjadogEntity entity,
         NinjadogSettings settings)
     {
         if (entity.Relationships is null)
@@ -155,7 +134,7 @@ public static partial class SemanticValidator
     private static void CheckNinj003SeedDataFieldNames(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity)
     {
         if (entity.SeedData is null)
         {
@@ -181,33 +160,33 @@ public static partial class SemanticValidator
         }
     }
 
-    private static void CheckNinj004SeedDataTypes(
+    private static void CheckNinj004SeedDataValues(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity,
+        NinjadogSettings settings)
     {
-        if (entity.SeedData is null)
-        {
-            return;
-        }
-
-        for (var i = 0; i < entity.SeedData.Count; i++)
+        for (var i = 0; i < entity.SeedData?.Count; i++)
         {
             var row = entity.SeedData[i];
-            foreach (var (fieldName, value) in row)
-            {
-                if (!entity.Properties.TryGetValue(fieldName, out var prop))
-                {
-                    continue;
-                }
 
-                if (!IsValueCompatibleWithType(value, prop.Type))
+            foreach (var (name, property) in entity.Properties)
+            {
+                var enumValues = settings.Enums?.GetValueOrDefault(property.Type);
+                var problem = !row.TryGetValue(name, out var value)
+                    ? property.IsKey || property.Required ? $"has no value for '{name}', which is {(property.IsKey ? "the key" : "required")}" : null
+                    : SeedValues.IsValid(value, property.Type, enumValues)
+                        ? null
+                        : $"has the value '{value}' for '{name}', which is not a valid {property.Type}"
+                            + (enumValues is null ? string.Empty : $". Use one of: {string.Join(", ", enumValues)}");
+
+                if (problem is not null)
                 {
                     diagnostics.Add(new ValidationDiagnostic(
                         "NINJ004",
-                        $"Seed data value for '{fieldName}' in entity '{entityName}' at index {i} may not match type '{prop.Type}'.",
-                        ValidationSeverity.Warning,
-                        $"$.entities.{entityName}.seedData[{i}].{fieldName}"));
+                        $"Seed data in entity '{entityName}' at index {i} {problem}.",
+                        ValidationSeverity.Error,
+                        $"$.entities.{entityName}.seedData[{i}].{name}"));
                 }
             }
         }
@@ -216,28 +195,26 @@ public static partial class SemanticValidator
     private static void CheckNinj005NonBuiltInType(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity,
+        NinjadogEntity entity,
         NinjadogSettings settings)
     {
         foreach (var (propName, prop) in entity.Properties)
         {
-            var type = prop.Type.StartsWith("List<", StringComparison.Ordinal) && prop.Type.EndsWith('>')
-                ? prop.Type[5..^1]
-                : prop.Type;
+            var problem = BuiltInTypes.Find(prop.Type) is not { } type
+                ? settings.Enums?.ContainsKey(prop.Type) == true
+                    ? null
+                    : "is neither a built-in type (string, int, long, float, double, decimal, bool, Guid, DateTime, DateTimeOffset, "
+                        + "DateOnly, TimeOnly, byte[]) nor defined in the enums section. Use a relationship to link entities; "
+                        + "a property is optional unless it has \"required\": true"
+                : type == "byte[]" && settings.Config.Aot
+                    ? "is not supported by Dapper.AOT. Disable features.aot or use a string"
+                    : null;
 
-            if (_builtInTypes.Contains(type))
-            {
-                continue;
-            }
-
-            var hasEnum = settings.Enums is not null && settings.Enums.ContainsKey(type);
-            var hasEntity = settings.Entities.ContainsKey(type);
-
-            if (!hasEnum && !hasEntity)
+            if (problem is not null)
             {
                 diagnostics.Add(new ValidationDiagnostic(
                     "NINJ005",
-                    $"Property '{propName}' in entity '{entityName}' uses type '{prop.Type}' which is not a built-in type and is not defined in the enums section.",
+                    $"Property '{propName}' in entity '{entityName}' has the type '{prop.Type}', which {problem}.",
                     ValidationSeverity.Error,
                     $"$.entities.{entityName}.properties.{propName}.type"));
             }
@@ -247,7 +224,7 @@ public static partial class SemanticValidator
     private static void CheckNinj006MinMaxLength(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity)
     {
         foreach (var (propName, prop) in entity.Properties)
         {
@@ -265,7 +242,7 @@ public static partial class SemanticValidator
     private static void CheckNinj007MinMax(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity)
     {
         foreach (var (propName, prop) in entity.Properties)
         {
@@ -323,7 +300,7 @@ public static partial class SemanticValidator
     private static void CheckNinj010SeedDataKeyUniqueness(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity)
     {
         if (entity.SeedData is null)
         {
@@ -363,8 +340,28 @@ public static partial class SemanticValidator
     /// </summary>
     private static void CheckNinj011Identifiers(List<ValidationDiagnostic> diagnostics, NinjadogSettings settings)
     {
-        CheckNamespace("name", settings.Config.Name);
-        CheckNamespace("rootNamespace", settings.Config.RootNamespace);
+        if (!ProjectNameRegex().IsMatch(settings.Config.Name))
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                "NINJ011",
+                $"Config 'name' '{settings.Config.Name}' is not a valid project name. Use letters, digits, '_', '-' and '.', and start and end with a letter or digit.",
+                ValidationSeverity.Error,
+                "$.config.name"));
+        }
+
+        foreach (var segment in settings.Config.RootNamespace.Split('.'))
+        {
+            Check($"Config 'rootNamespace' '{settings.Config.RootNamespace}': segment", segment, "$.config.rootNamespace");
+
+            if (_reservedNamespaceSegments.Contains(segment))
+            {
+                diagnostics.Add(new ValidationDiagnostic(
+                    "NINJ015",
+                    $"The segment '{segment}' of config 'rootNamespace' would hide a .NET type or namespace that the generated code uses. Use another one, such as '{segment}App'.",
+                    ValidationSeverity.Error,
+                    "$.config.rootNamespace"));
+            }
+        }
 
         foreach (var (entityName, entity) in settings.Entities)
         {
@@ -391,14 +388,6 @@ public static partial class SemanticValidator
             }
         }
 
-        void CheckNamespace(string field, string value)
-        {
-            foreach (var segment in value.Split('.'))
-            {
-                Check($"Config '{field}' '{value}': segment", segment, $"$.config.{field}");
-            }
-        }
-
         void Check(string what, string name, string path)
         {
             if (!IdentifierRegex().IsMatch(name))
@@ -421,50 +410,34 @@ public static partial class SemanticValidator
     }
 
     /// <summary>
-    /// Rejects characters that would end the C#, JSON or YAML string these values are written into, and that have
-    /// no use there. Free text (description, patterns, seed data) may hold quotes: the templates must escape it.
+    /// Compared without regard to case, like file names on some systems, table names and routes.
     /// </summary>
-    private static void CheckNinj012ConfigStrings(List<ValidationDiagnostic> diagnostics, Config.NinjadogConfiguration config)
+    private static void CheckNinj012SameName(List<ValidationDiagnostic> diagnostics, NinjadogSettings settings)
     {
-        Check("version", [config.Version]);
-        Check("cors.origins", config.Cors?.Origins);
-        Check("cors.methods", config.Cors?.Methods);
-        Check("cors.headers", config.Cors?.Headers);
-        Check("auth.issuer", [config.Auth?.Issuer]);
-        Check("auth.audience", [config.Auth?.Audience]);
-        Check("auth.roles", config.Auth?.Roles);
-        Check("versioning.prefix", [config.Versioning?.Prefix]);
-        Check("versioning.headerName", [config.Versioning?.HeaderName]);
-
-        if (config.Description.Any(char.IsControl))
+        var plurals = settings.Entities.Keys.GroupBy(name => new StringTokens(name).Models, StringComparer.OrdinalIgnoreCase);
+        foreach (var names in plurals.Where(g => g.Count() > 1))
         {
-            Add("description", "must be a single line, without control characters");
+            Add($"Entities {string.Join(" and ", names.Select(n => $"'{n}'"))} have the same plural '{names.Key}'", names.Last());
         }
 
-        void Check(string field, IEnumerable<string?>? values)
+        foreach (var name in settings.Entities.Keys.Where(e => settings.Enums?.Keys.Contains(e, StringComparer.OrdinalIgnoreCase) == true))
         {
-            if (values?.Any(value => value?.Any(c => c is '"' or '\\' || char.IsControl(c)) == true) == true)
-            {
-                Add(field, "must not contain quotes, backslashes or control characters");
-            }
+            Add($"'{name}' is the name of an entity and of an enum", name);
         }
 
-        void Add(string field, string problem)
+        void Add(string problem, string name)
             => diagnostics.Add(new ValidationDiagnostic(
-                "NINJ012",
-                $"Config '{field}' {problem}.",
-                ValidationSeverity.Error,
-                $"$.config.{field}"));
+                "NINJ012", $"{problem}. Rename one of them.", ValidationSeverity.Error, $"$.entities.{name}"));
     }
 
     private static void CheckNinj013MemberCollisions(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity,
+        NinjadogEntity entity,
         Config.NinjadogConfiguration config)
     {
         // The generated class has these members already. A member cannot have the name of its class either.
-        HashSet<string> taken = [entityName];
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { entityName };
         if (config.SoftDelete)
         {
             taken.UnionWith(["IsDeleted", "DeletedAt"]);
@@ -493,37 +466,140 @@ public static partial class SemanticValidator
         List<ValidationDiagnostic> diagnostics,
         string name,
         string path,
-        Config.NinjadogConfiguration config)
+        NinjadogSettings settings)
     {
-        if (_reservedTypeNames.Contains(name)
-            || config.RootNamespace.Split('.').Contains(name)
-            || (config.Auth is not null && name is "Auth" or "Token" or "User"))
+        // UserDto is fine, except next to an entity User.
+        var owner = settings.Entities.Keys.FirstOrDefault(entity => entity.Length > 0 && GetGeneratedNames(new StringTokens(entity)).Contains(name));
+        var problem = owner is not null
+            ? $"is also the name of a class generated for entity '{owner}'"
+            : _reservedTypeNames.Contains(name) || BuiltInTypes.Find(name) is not null
+                ? "clashes with a .NET type or a name used by the generated code"
+                : null;
+
+        if (problem is not null)
         {
             diagnostics.Add(new ValidationDiagnostic(
                 "NINJ015",
-                $"The name '{name}' clashes with a .NET type or a name used by the generated code. Use a more specific one, such as '{name}Item'.",
+                $"The name '{name}' {problem}. Use a more specific one, such as '{name}Item'.",
                 ValidationSeverity.Error,
                 path));
+        }
+    }
+
+    private static string[] GetGeneratedNames(StringTokens entity)
+    {
+        return
+        [
+            entity.ClassModelDto, entity.ClassModelResponse, entity.ClassGetAllModelsResponse,
+            entity.ClassModelService, entity.InterfaceModelService, entity.ClassModelRepository, entity.InterfaceModelRepository,
+            entity.ClassCreateModelRequest, entity.ClassUpdateModelRequest, entity.ClassGetModelRequest, entity.ClassDeleteModelRequest
+        ];
+    }
+
+    private static void CheckNinj016ForeignKeys(List<ValidationDiagnostic> diagnostics, NinjadogSettings settings)
+    {
+        foreach (var (parentName, parent) in settings.Entities)
+        {
+            foreach (var (relationshipName, relationship) in parent.Relationships ?? [])
+            {
+                var child = settings.Entities[relationship.RelatedEntity];
+                var parentKey = parent.Properties.First(p => p.Value.IsKey).Value;
+                var foreignKey = ForeignKeys.Find(parentName, parent, child);
+                var path = $"$.entities.{parentName}.relationships.{relationshipName}";
+                var what = $"Relationship '{relationshipName}' in entity '{parentName}'";
+
+                if (!relationship.HasForeignKey())
+                {
+                    diagnostics.Add(new ValidationDiagnostic(
+                        "NINJ016",
+                        $"{what} has the type {relationship.RelationshipType}, for which nothing is generated. Use OneToMany or OneToOne; for a many-to-many relationship, add an entity that is the child of both sides.",
+                        ValidationSeverity.Warning,
+                        path));
+                }
+                else if (foreignKey is null)
+                {
+                    diagnostics.Add(new ValidationDiagnostic(
+                        "NINJ016",
+                        $"{what} generates nothing, because '{relationship.RelatedEntity}' has no foreign key. Add the property '{ForeignKeys.GetName(parentName, parent)}' of type '{parentKey.Type}' to it.",
+                        ValidationSeverity.Warning,
+                        path));
+                }
+                else if (BuiltInTypes.Find(child.Properties[foreignKey].Type) != BuiltInTypes.Find(parentKey.Type))
+                {
+                    diagnostics.Add(new ValidationDiagnostic(
+                        "NINJ016",
+                        $"Property '{foreignKey}' in entity '{relationship.RelatedEntity}' references the key of '{parentName}', so its type must be '{parentKey.Type}', not '{child.Properties[foreignKey].Type}'.",
+                        ValidationSeverity.Error,
+                        $"$.entities.{relationship.RelatedEntity}.properties.{foreignKey}.type"));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// SQLite creates tables that reference each other. The other databases cannot create the first one.
+    /// </summary>
+    private static void CheckNinj017RelationshipCycles(List<ValidationDiagnostic> diagnostics, NinjadogSettings settings)
+    {
+        if (settings.Config.DatabaseProvider == "sqlite")
+        {
+            return;
+        }
+
+        foreach (var name in settings.Entities.Keys)
+        {
+            var reached = new HashSet<string>();
+            var pending = new Queue<string>(GetChildren(name));
+
+            while (pending.TryDequeue(out var child))
+            {
+                if (reached.Add(child))
+                {
+                    GetChildren(child).ForEach(pending.Enqueue);
+                }
+            }
+
+            if (reached.Contains(name))
+            {
+                diagnostics.Add(new ValidationDiagnostic(
+                    "NINJ017",
+                    $"Entity '{name}' is its own ancestor through the relationships of other entities, so its table cannot be created on {settings.Config.DatabaseProvider}. Remove one of the relationships or the foreign key.",
+                    ValidationSeverity.Error,
+                    $"$.entities.{name}.relationships"));
+            }
+        }
+
+        // An entity can reference itself.
+        List<string> GetChildren(string name)
+        {
+            var parent = settings.Entities[name];
+            return
+            [
+                .. (parent.Relationships ?? []).Values
+                    .Where(r => r.RelatedEntity != name && r.HasForeignKey()
+                        && ForeignKeys.Find(name, parent, settings.Entities[r.RelatedEntity]) is not null)
+                    .Select(r => r.RelatedEntity)
+            ];
         }
     }
 
     private static void CheckNinj014Constraints(
         List<ValidationDiagnostic> diagnostics,
         string entityName,
-        Entities.NinjadogEntity entity)
+        NinjadogEntity entity)
     {
         foreach (var (propertyName, property) in entity.Properties)
         {
-            var isText = property.Type is "string" or "String";
-            var problem = (property.MinLength ?? property.MaxLength) is not null && !isText
-                ? "minLength and maxLength only apply to strings"
-                : property.Pattern is not null && !isText
-                    ? "pattern only applies to strings"
-                    : (property.Min ?? property.Max) is not null && !_numericTypes.Contains(property.Type)
-                        ? "min and max only apply to numbers"
-                        : property.Pattern is not null && !IsValidPattern(property.Pattern)
-                            ? $"pattern '{property.Pattern}' is not a valid regular expression"
-                            : null;
+            var type = BuiltInTypes.Find(property.Type);
+            var hasLength = (property.MinLength ?? property.MaxLength) is not null;
+            decimal[] limits = [.. new[] { property.Min, property.Max }.OfType<decimal>()];
+
+            var problem = hasLength && type != "string" ? "minLength and maxLength only apply to strings"
+                : property.Pattern is not null && type != "string" ? "pattern only applies to strings"
+                : property.Pattern is not null && !IsValidPattern(property.Pattern) ? $"pattern '{property.Pattern}' is not a valid regular expression"
+                : limits.Length > 0 && type is not ("int" or "long" or "float" or "double" or "decimal") ? "min and max only apply to numbers"
+                : type is "int" or "long" && limits.Any(limit => !SeedValues.IsValid(limit, type, null)) ? $"min and max must be a valid {type}"
+                : null;
 
             if (problem is not null)
             {
@@ -549,24 +625,11 @@ public static partial class SemanticValidator
         }
     }
 
-    private static bool IsValueCompatibleWithType(object value, string type)
-    {
-        return type.ToLowerInvariant() switch
-        {
-            "string" => value is string,
-            "int" or "int32" => value is int or long,
-            "long" or "int64" => value is int or long,
-            "float" or "single" => value is int or long or float or double or decimal,
-            "double" => value is int or long or float or double or decimal,
-            "decimal" => value is int or long or float or double or decimal,
-            "bool" or "boolean" => value is bool,
-            "guid" => value is string s && Guid.TryParse(s, out _),
-            _ => true // Unknown types pass (enum values are strings)
-        };
-    }
-
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z")]
     private static partial Regex IdentifierRegex();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?\z")]
+    private static partial Regex ProjectNameRegex();
 
     [GeneratedRegex(@"^[A-Z][a-zA-Z0-9]*$")]
     private static partial Regex PascalCaseRegex();

@@ -57,8 +57,8 @@ internal static class NinjadogEntitiesParser
                 Required: prop.Value.GetOptionalBoolean("required"),
                 MaxLength: prop.Value.GetOptionalInt32("maxLength"),
                 MinLength: prop.Value.GetOptionalInt32("minLength"),
-                Min: prop.Value.GetOptionalInt32("min"),
-                Max: prop.Value.GetOptionalInt32("max"),
+                Min: prop.Value.GetOptionalDecimal("min"),
+                Max: prop.Value.GetOptionalDecimal("max"),
                 Pattern: prop.Value.GetOptionalString("pattern")));
         }
 

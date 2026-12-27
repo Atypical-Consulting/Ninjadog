@@ -79,8 +79,7 @@ internal static class EntityCode
         return
         [
             .. from parent in entities
-               where parent.Relationships?.Values.Any(r => r.RelatedEntity == child.Key
-                   && r.RelationshipType is NinjadogEntityRelationshipType.OneToMany or NinjadogEntityRelationshipType.OneToOne) == true
+               where parent.Relationships?.Values.Any(r => r.RelatedEntity == child.Key && r.HasForeignKey()) == true
                let foreignKey = GetForeignKey(parent, child)
                where foreignKey is not null
                select (parent, foreignKey)
@@ -88,15 +87,12 @@ internal static class EntityCode
     }
 
     /// <summary>
-    /// Gets the child property that references the parent: {Parent}Id for a key named Id, else the key name.
+    /// Gets the child property that references the parent.
     /// </summary>
     internal static NinjadogEntityPropertyWithKey? GetForeignKey(NinjadogEntityWithKey parent, NinjadogEntityWithKey child)
     {
-        var parentKey = parent.Properties.GetEntityKey().PascalKey;
-        var name = parentKey == "Id" ? $"{parent.Key}Id" : parentKey;
-
-        return child.Properties.FromKeys()
-            .FirstOrDefault(p => !p.IsKey && p.PascalKey.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var name = ForeignKeys.Find(parent.Key, parent, child);
+        return child.Properties.FromKeys().FirstOrDefault(p => p.Key == name);
     }
 
     /// <summary>

@@ -177,7 +177,7 @@ public class SemanticValidationTests
     }
 
     [Fact]
-    public void NINJ004_MismatchedType_ReturnsWarning()
+    public void NINJ004_MismatchedType_ReturnsError()
     {
         var props = new NinjadogEntityProperties
         {
@@ -195,7 +195,7 @@ public class SemanticValidationTests
         });
 
         var result = SemanticValidator.Validate(settings);
-        Assert.Contains(result.Diagnostics, d => d.Code == "NINJ004" && d.Severity == ValidationSeverity.Warning);
+        Assert.Contains(result.Diagnostics, d => d.Code == "NINJ004" && d.Severity == ValidationSeverity.Error);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class SemanticValidationTests
         {
             { "Id", new NinjadogEntityProperty("Guid", IsKey: true) },
             { "Name", new NinjadogEntityProperty("string") },
-            { "Tags", new NinjadogEntityProperty("List<string>") }
+            { "Tags", new NinjadogEntityProperty("byte[]") }
         };
 
         var settings = CreateSettings(new Dictionary<string, NinjadogEntity>
@@ -508,7 +508,6 @@ public class SemanticValidationTests
 
         NinjadogSettings[] settings =
         [
-            good with { Config = good.Config with { Name = name } },
             good with { Config = good.Config with { RootNamespace = $"App.{name}" } },
             CreateSettings(new() { [name] = CreateEntity(new() { ["Id"] = id }) }),
             CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Id"] = id, [name] = new("string") }) }),
@@ -520,25 +519,34 @@ public class SemanticValidationTests
         Assert.All(settings, s => Assert.Contains(SemanticValidator.Validate(s).Errors, d => d.Code == "NINJ011"));
     }
 
-    [Fact]
-    public void NINJ012_StringsThatEndALiteral_AreErrors()
+    [Theory]
+    [InlineData("my-app", true)]
+    [InlineData("My.App_2", true)]
+    [InlineData("My App", false)]
+    [InlineData("../App", false)]
+    [InlineData("App.", false)]
+    [InlineData("App\n", false)]
+    [InlineData("", false)]
+    public void NINJ011_ProjectName_MustBeSafeInAPath(string name, bool valid)
     {
-        const string bad = "x\"); System.Environment.Exit(1); //";
-        var config = CreateSettings().Config;
+        var settings = CreateSettings();
 
-        NinjadogConfiguration[] configs =
-        [
-            config with { Cors = new NinjadogCorsConfiguration([bad]) },
-            config with { Cors = new NinjadogCorsConfiguration(["https://a"], Headers: [bad]) },
-            config with { Auth = new NinjadogAuthConfiguration(Issuer: bad) },
-            config with { Auth = new NinjadogAuthConfiguration(Audience: bad) },
-            config with { Auth = new NinjadogAuthConfiguration(Roles: [bad]) },
-            config with { Versioning = new NinjadogVersioningConfiguration(Prefix: bad) },
-            config with { Description = "two\nlines" },
-        ];
+        var result = SemanticValidator.Validate(settings with { Config = settings.Config with { Name = name } });
 
-        Assert.All(configs, c => Assert.Contains(
-            SemanticValidator.Validate(CreateSettings() with { Config = c }).Errors, d => d.Code == "NINJ012"));
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("Column", "Columns", "Status")]
+    [InlineData("Item", "ITEM", "Status")]
+    [InlineData("Item", "Order", "Item")]
+    public void NINJ012_NamesThatShareAFile_AreErrors(string first, string second, string enumName)
+    {
+        var entity = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true) });
+
+        var result = SemanticValidator.Validate(CreateSettings(new() { [first] = entity, [second] = entity }, new() { [enumName] = ["A"] }));
+
+        Assert.Single(result.Errors, d => d.Code == "NINJ012");
     }
 
     [Theory]
@@ -574,27 +582,155 @@ public class SemanticValidationTests
     }
 
     [Theory]
-    [InlineData("STRING")]
-    [InlineData("guid")]
+    [InlineData("List<string>")]
+    [InlineData("string?")]
+    [InlineData("Item")]
     [InlineData("List<int>; //>")]
-    public void NINJ005_TypeThatDoesNotCompile_IsAnError(string type)
+    public void NINJ005_TypeWithoutAColumn_IsAnError(string type)
     {
         var settings = CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Name"] = new(type) }) });
 
         Assert.Contains(SemanticValidator.Validate(settings).Errors, d => d.Code == "NINJ005");
     }
 
+    [Fact]
+    public void NINJ005_ByteArrayWithAot_IsAnError()
+    {
+        var settings = CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true), ["Data"] = new("byte[]") }) });
+
+        Assert.True(SemanticValidator.Validate(settings).IsValid);
+        Assert.Contains(
+            SemanticValidator.Validate(settings with { Config = settings.Config with { Aot = true } }).Errors,
+            d => d.Code == "NINJ005");
+    }
+
     [Theory]
-    [InlineData("Task", false)]
-    [InlineData("Program", false)]
-    [InlineData("Test", false)] // first segment of the root namespace
-    [InlineData("TaskItem", true)]
-    [InlineData("Event", true)]
+    [InlineData("Task", true)]
+    [InlineData("Message", true)]
+    [InlineData("User", true)]
+    [InlineData("Test", true)] // first segment of the root namespace
+    [InlineData("OrderDto", true)]
+    [InlineData("ItemDto", false)] // the DTO of Item
+    [InlineData("IItemService", false)]
+    [InlineData("Http", false)]
+    [InlineData("DateTime", false)]
     public void NINJ015_EntityNamedLikeSomethingTheGeneratedCodeUses_IsAnError(string name, bool valid)
     {
-        var settings = CreateSettings(new() { [name] = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true) }) });
+        var entity = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true) });
 
-        Assert.Equal(valid, SemanticValidator.Validate(settings).Errors.All(d => d.Code != "NINJ015"));
+        var result = SemanticValidator.Validate(CreateSettings(new() { ["Item"] = entity, [name] = entity }));
+
+        Assert.Equal(valid, result.Errors.All(d => d.Code != "NINJ015"));
+    }
+
+    [Theory]
+    [InlineData("int", "007", true)]
+    [InlineData("int", "1.5", false)]
+    [InlineData("int", "3000000000", false)]
+    [InlineData("long", "3000000000", true)]
+    [InlineData("double", "1e400", false)]
+    [InlineData("decimal", "1.50", true)]
+    [InlineData("bool", "yes", false)]
+    [InlineData("Guid", "1", false)]
+    [InlineData("DateTime", "2024-02-30", false)]
+    [InlineData("DateOnly", "2024-02-29", true)]
+    [InlineData("TimeOnly", "25:00", false)]
+    [InlineData("byte[]", "AQID", true)]
+    [InlineData("byte[]", "?", false)]
+    [InlineData("Status", "Active", true)]
+    [InlineData("Status", "1", true)]
+    [InlineData("Status", "2", false)]
+    [InlineData("Status", "Unknown", false)]
+    public void NINJ004_SeedValue_MustBeAValueOfTheType(string type, string value, bool valid)
+    {
+        var entity = CreateEntity(
+            new() { ["Id"] = new("int", IsKey: true), ["Value"] = new(type) },
+            seedData: [new() { ["Id"] = 1, ["Value"] = value }]);
+
+        var result = SemanticValidator.Validate(CreateSettings(new() { ["Item"] = entity }, new() { ["Status"] = ["Active", "Done"] }));
+
+        Assert.Equal(valid, result.Errors.All(d => d.Code != "NINJ004"));
+    }
+
+    [Fact]
+    public void NINJ004_SeedRowWithoutKeyOrRequiredValue_IsAnError()
+    {
+        var entity = CreateEntity(
+            new() { ["Id"] = new("int", IsKey: true), ["Name"] = new("string", Required: true), ["Note"] = new("string") },
+            seedData: [[]]);
+
+        Assert.Equal(2, SemanticValidator.Validate(CreateSettings(new() { ["Item"] = entity })).Errors.Count(d => d.Code == "NINJ004"));
+    }
+
+    [Theory]
+    [InlineData("int", 1.5, false)]
+    [InlineData("int", 3000000000, false)]
+    [InlineData("long", 3000000000, true)]
+    [InlineData("decimal", 0.01, true)]
+    public void NINJ014_Limit_MustBeAValueOfTheType(string type, double min, bool valid)
+    {
+        var entity = CreateEntity(new() { ["Id"] = new("int", IsKey: true), ["Value"] = new(type, Min: (decimal)min) });
+
+        Assert.Equal(valid, SemanticValidator.Validate(CreateSettings(new() { ["Item"] = entity })).IsValid);
+    }
+
+    [Theory]
+    [InlineData("OrderId", "Guid", NinjadogEntityRelationshipType.OneToMany, null)]
+    [InlineData("orderId", "guid", NinjadogEntityRelationshipType.OneToOne, null)]
+    [InlineData("OrderId", "int", NinjadogEntityRelationshipType.OneToMany, ValidationSeverity.Error)]
+    [InlineData("Name", "string", NinjadogEntityRelationshipType.OneToMany, ValidationSeverity.Warning)]
+    [InlineData("OrderId", "Guid", NinjadogEntityRelationshipType.ManyToMany, ValidationSeverity.Warning)]
+    public void NINJ016_RelationshipWithoutUsableForeignKey_IsReported(
+        string property, string type, NinjadogEntityRelationshipType relationship, ValidationSeverity? expected)
+    {
+        var settings = CreateSettings(new()
+        {
+            ["Order"] = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true) }, new() { ["Lines"] = new("Line", relationship) }),
+            ["Line"] = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true), [property] = new(type) }),
+        });
+
+        Assert.Equal(expected, SemanticValidator.Validate(settings).Diagnostics.SingleOrDefault(d => d.Code == "NINJ016")?.Severity);
+    }
+
+    [Theory]
+    [InlineData("sqlite", 0)]
+    [InlineData("postgresql", 2)]
+    [InlineData("sqlserver", 2)]
+    public void NINJ017_RelationshipCycle_IsAnErrorWhenTheTablesCannotBeCreated(string provider, int errors)
+    {
+        var key = new NinjadogEntityProperty("int", IsKey: true);
+        var settings = CreateSettings(new()
+        {
+            ["A"] = CreateEntity(new() { ["Id"] = key, ["BId"] = new("int") }, new() { ["Bs"] = new("B", NinjadogEntityRelationshipType.OneToMany) }),
+            ["B"] = CreateEntity(new() { ["Id"] = key, ["AId"] = new("int") }, new() { ["As"] = new("A", NinjadogEntityRelationshipType.OneToMany) }),
+            ["Tree"] = CreateEntity(new() { ["Id"] = key, ["TreeId"] = new("int") }, new() { ["Trees"] = new("Tree", NinjadogEntityRelationshipType.OneToMany) }),
+        });
+
+        var result = SemanticValidator.Validate(settings with { Config = settings.Config with { DatabaseProvider = provider } });
+
+        Assert.Equal(errors, result.Errors.Count(d => d.Code == "NINJ017"));
+    }
+
+    [Theory]
+    [InlineData("Acme.Shop", true)]
+    [InlineData("Shop.Database", true)]
+    [InlineData("Acme.System", false)]
+    [InlineData("Acme.Task.Api", false)]
+    public void NINJ015_NamespaceThatHidesAType_IsAnError(string rootNamespace, bool valid)
+    {
+        var settings = CreateSettings();
+
+        var result = SemanticValidator.Validate(settings with { Config = settings.Config with { RootNamespace = rootNamespace } });
+
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Fact]
+    public void NINJ001_KeyTypeWithoutARoute_IsAnError()
+    {
+        var settings = CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Id"] = new("byte[]", IsKey: true) }) });
+
+        Assert.Contains(SemanticValidator.Validate(settings).Errors, d => d.Code == "NINJ001");
     }
 
     private static NinjadogLoadedSettings CreateSettings(

@@ -46,7 +46,11 @@ internal static class CsvSeedDataParser
             var row = new Dictionary<string, object>();
             for (var j = 0; j < headers.Length; j++)
             {
-                row[headers[j]] = ParseCsvValue(values[j]);
+                // Kept as text: the property type says what "007" or "true" means. An empty cell is left out, like null in JSON.
+                if (values[j].Length > 0)
+                {
+                    row[headers[j]] = values[j];
+                }
             }
 
             seedData.Add(row);
@@ -105,14 +109,5 @@ internal static class CsvSeedDataParser
         fields.Add(current.ToString().Trim());
 
         return [.. fields];
-    }
-
-    private static object ParseCsvValue(string value)
-    {
-        return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) ? true :
-            string.Equals(value, "false", StringComparison.OrdinalIgnoreCase) ? false :
-            int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var intVal) ? intVal :
-            decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var decVal) ? decVal :
-            value;
     }
 }

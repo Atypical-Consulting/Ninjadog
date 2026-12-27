@@ -15,25 +15,8 @@ internal static class CSharp
     /// </summary>
     internal static string TypeName(string type)
     {
-        return type.ToLowerInvariant() switch
-        {
-            "string" => "string",
-            "int" or "int32" => "int",
-            "long" or "int64" => "long",
-            "float" or "single" => "float",
-            "double" => "double",
-            "decimal" => "decimal",
-            "bool" or "boolean" => "bool",
-            "guid" => "Guid",
-            "datetime" => "DateTime",
-            "datetimeoffset" => "DateTimeOffset",
-            "dateonly" => "DateOnly",
-            "timeonly" => "TimeOnly",
-            "byte[]" => "byte[]",
-
-            // Qualified on purpose: an enum named TaskStatus must not clash with the BCL one.
-            _ => $"Domain.{type}"
-        };
+        // Qualified on purpose: an enum named TaskStatus must not clash with the BCL one.
+        return BuiltInTypes.Find(type) ?? $"Domain.{type}";
     }
 
     internal static bool IsEnum(string type)

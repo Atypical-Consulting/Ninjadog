@@ -41,6 +41,14 @@ internal static class JsonElementExtensions
                 : property.GetInt32();
     }
 
+    internal static decimal? GetOptionalDecimal(this JsonElement element, string propertyName)
+    {
+        // The division drops trailing zeros: 1.0 becomes 1, which is also a valid int literal.
+        return !element.TryGetOptionalProperty(propertyName, out var property)
+            ? null
+            : property.GetDecimal() / 1.0000000000000000000000000000m;
+    }
+
     internal static string[]? GetOptionalStringArray(this JsonElement element, string propertyName)
     {
         return !element.TryGetOptionalProperty(propertyName, out var property)
