@@ -7,8 +7,13 @@ namespace Ninjadog.Templates.CrudWebAPI.Template;
 /// Produces sample values that respect the validation rules of a property,
 /// for the generated integration tests and .http file.
 /// </summary>
-internal static class SampleValues
+internal static partial class SampleValues
 {
+    /// <summary>
+    /// A longer sample is not written: it would fill the generated files, or the memory.
+    /// </summary>
+    private const int MaxTextLength = 10_000;
+
     /// <summary>
     /// Returns the value as C# and as JSON, or null when no value matching the pattern could be found.
     /// </summary>
@@ -71,6 +76,11 @@ internal static class SampleValues
             return candidates.FirstOrDefault(c => IsValid(p, c));
         }
 
+        if (p.MinLength > MaxTextLength)
+        {
+            return null;
+        }
+
         text = text.PadRight(p.MinLength ?? 0, 'x');
         return p.MaxLength < text.Length ? text[..p.MaxLength.Value] : text;
     }
@@ -79,9 +89,10 @@ internal static class SampleValues
     {
         try
         {
-            return value.Length >= (p.MinLength ?? 0)
+            return !(p.IsKey && value.Contains('/'))
+                && value.Length >= (p.MinLength ?? 0)
                 && value.Length <= (p.MaxLength ?? int.MaxValue)
-                && !(p.Required && string.IsNullOrWhiteSpace(value))
+                && !((p.Required || p.IsKey) && string.IsNullOrWhiteSpace(value))
                 && Regex.IsMatch(value, p.Pattern!, RegexOptions.None, TimeSpan.FromSeconds(1));
         }
         catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
@@ -92,12 +103,14 @@ internal static class SampleValues
 
     /// <summary>
     /// Writes one string for the common subset of regular expressions: literals, classes, groups,
-    /// alternations and quantifiers. The caller checks the result, so an unsupported construct is harmless.
+    /// alternations and quantifiers. Anything else gives an empty string, and the caller checks the result.
     /// </summary>
-    private sealed class RegexSample(string pattern, int minLength)
+    private sealed partial class RegexSample(string pattern, int minLength)
     {
+        private const int MaxDepth = 50;
         private const string Preferred = "a1A0bBcC23456789deDE-_. @#+/";
         private int _index;
+        private int _depth;
 
         internal static string Create(string pattern, int minLength)
         {
@@ -105,11 +118,18 @@ internal static class SampleValues
             {
                 return new RegexSample(pattern, minLength).Alternation();
             }
-            catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or FormatException)
+            catch (Exception)
             {
+                // Whatever the parser does not know. The pattern is valid: only the sample is missing.
                 return string.Empty;
             }
         }
+
+        /// <summary>
+        /// (?: and (?> and (?&lt;name>.
+        /// </summary>
+        [GeneratedRegex(@"\G\?(:|>|<[A-Za-z_]\w*>)")]
+        private static partial Regex GroupOptionsRegex();
 
         private static string FirstMatch(string atom)
         {
@@ -134,7 +154,13 @@ internal static class SampleValues
                 }
 
                 var atom = Atom();
-                current += string.Concat(Enumerable.Repeat(atom, Quantifier()));
+                var count = Quantifier();
+                if (current.Length + (atom.Length * count) > MaxTextLength)
+                {
+                    throw new NotSupportedException("The sample is too long.");
+                }
+
+                current += string.Concat(Enumerable.Repeat(atom, count));
             }
 
             return first ?? current;
@@ -149,12 +175,16 @@ internal static class SampleValues
                 case '^' or '$':
                     return string.Empty;
                 case '(':
-                    if (pattern[_index] == '?')
+                    // Lookarounds, options and conditions are not supported. Neither is deep nesting: a stack overflow ends the process.
+                    var options = GroupOptionsRegex().Match(pattern, _index);
+                    if ((pattern[_index] == '?' && !options.Success) || ++_depth > MaxDepth)
                     {
-                        _index = pattern.IndexOfAny([':', '>'], _index) + 1;
+                        throw new NotSupportedException("The group is not supported.");
                     }
 
+                    _index += options.Length;
                     var group = Alternation();
+                    _depth--;
                     _index++;
                     return group;
                 case '[':

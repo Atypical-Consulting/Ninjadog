@@ -1,4 +1,5 @@
 using Ninjadog.Settings;
+using Ninjadog.Templates.CrudWebAPI.Template;
 using Ninjadog.Templates.CrudWebAPI.Template.Auth;
 using Ninjadog.Templates.CrudWebAPI.Template.Database;
 using Ninjadog.Templates.CrudWebAPI.Template.Docker;
@@ -68,6 +69,30 @@ public class GeneratedCodeSafetyTests
         var content = new EntityIntegrationTestTemplate().GenerateMany(Settings("sqlite")).First().Content;
 
         content.ShouldContain("Code = \"AA-111\"");
+    }
+
+    [Theory]
+    [InlineData(@"^(?=.*[A-Z])(?=.*\d).{8,}$", null)]
+    [InlineData("^(?!admin).*$", "test@example.com")]
+    [InlineData("(?i)^[a-z]+$", null)]
+    [InlineData("^[À-ÿ]+$", null)]
+    [InlineData(@"^\r?\n$", null)]
+    [InlineData("((a{1000}){1000}){100}", null)]
+    [InlineData("^a{2,", null)]
+    [InlineData("^(?:a|b)(?<n>c)$", "ac")]
+    [InlineData("nested", "test@example.com")]
+    [InlineData("^/$", null)]
+    public void SampleValue_IsMissingWhenThePatternIsNotSupported(string pattern, string? expected)
+    {
+        pattern = pattern == "nested" ? new string('(', 5000) + "a" + new string(')', 5000) : pattern;
+
+        SampleValues.Get(new("Code", new("string", IsKey: true, Pattern: pattern)))?.CSharp.Trim('"').ShouldBe(expected);
+    }
+
+    [Fact]
+    public void SampleValue_IsMissingWhenItWouldBeTooLong()
+    {
+        SampleValues.Get(new("Code", new("string", MinLength: int.MaxValue))).ShouldBeNull();
     }
 
     private static NinjadogSettings Settings(string provider)
