@@ -264,7 +264,7 @@ public class SchemaValidationTests
     {
         var result = NinjadogConfigValidator.Validate("{ invalid }");
         Assert.False(result.IsValid);
-        Assert.Contains(result.Diagnostics, d => d.Code == "SCHEMA");
+        Assert.Contains(result.Diagnostics, d => d.Code == "PARSE");
     }
 
     [Theory]

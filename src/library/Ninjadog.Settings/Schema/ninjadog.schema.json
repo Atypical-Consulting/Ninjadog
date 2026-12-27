@@ -28,7 +28,7 @@
     },
     "enums": {
       "title": "Enums",
-      "description": "Enum definitions for code generation. Each key is a PascalCase enum name mapping to an array of string values.",
+      "description": "Enum definitions for code generation. Each key is a PascalCase enum name mapping to an array of string values. The database stores the position of a value: add new values at the end.",
       "type": "object",
       "propertyNames": {
         "pattern": "^[A-Z][a-zA-Z0-9]*$",
@@ -344,7 +344,7 @@
         },
         "seedData": {
           "title": "Seed Data",
-          "description": "Initial data rows to insert when the database is initialized. Can be an inline JSON array of objects (each matching the entity's property names) or a relative path to a CSV file whose first row is a header with property names.",
+          "description": "Initial data rows to insert when the database is initialized. Can be an inline JSON array of objects (each matching the entity's property names) or a relative path to a CSV file whose first row is a header with property names. A foreign key must point to a seed row of the parent; in the same entity, to an earlier row.",
           "type": ["array", "string"],
           "items": {
             "type": "object",
@@ -421,7 +421,7 @@
         },
         "relationshipType": {
           "type": "string",
-          "description": "The cardinality of the relationship. OneToMany and OneToOne generate a foreign key when the related entity has the property {Entity}Id (or the name of the key when it is not Id). Nothing is generated for the other types.",
+          "description": "The cardinality of the relationship. OneToMany and OneToOne generate a foreign key when the related entity has the property {Entity}{Key}, such as BookId for the key Id of Book, or CategoryName for the key Name of Category. A key that already starts with the name of the entity is used as it is. {Entity}Id is accepted too. Nothing is generated for the other types.",
           "enum": ["OneToOne", "OneToMany", "ManyToMany", "OneWay", "ManyWay"]
         }
       },

@@ -84,7 +84,7 @@ With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the projec
 - A home directory, or a parent of it, as `projectDirectory`.
 - An `outputPath` or a seed CSV file outside the project directory.
 
-`ninjadog_validate` and `ninjadog_preview` do not know the project directory, so they do not read seed CSV files. `ninjadog_build` checks them.
+`ninjadog_validate` and `ninjadog_preview` do not know the project directory, so they do not read seed CSV files. When there is one, they ignore all seed data, and `ninjadog_build` checks it.
 
 ## The report
 

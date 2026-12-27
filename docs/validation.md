@@ -43,19 +43,17 @@ Two warnings are about the files on disk, not about `ninjadog.json`:
 | `NINJ001` | Error | An entity needs exactly one key, of type `Guid`, `int`, `long` or `string` |
 | `NINJ002` | Error | A relationship names an entity that does not exist |
 | `NINJ003` | Error | Seed data has a field that the entity does not have |
-| `NINJ004` | Error | A seed value is missing or does not fit the type of its property |
+| `NINJ004` | Error | A seed value is missing, does not fit the type of its property, or refers to a parent that has no seed row. In a relationship of an entity with itself, the parent row must come first |
 | `NINJ005` | Error | Unknown property type, or `byte[]` with `aot` |
 | `NINJ006` | Error | `minLength` is greater than `maxLength` |
 | `NINJ007` | Error | `min` is greater than `max` |
-| `NINJ008` | Warning | A name is not in PascalCase |
-| `NINJ009` | Warning | An enum has the same value twice |
 | `NINJ010` | Warning | Two seed rows have the same key |
 | `NINJ011` | Error | A name is not a valid C# identifier, or is not a valid project name |
 | `NINJ012` | Error | Two entities have the same plural, or an entity and an enum have the same name |
 | `NINJ013` | Error | A property has a name that the generated class already uses |
 | `NINJ014` | Error | A constraint does not fit the type of the property, or `pattern` is not a valid regular expression |
 | `NINJ015` | Error | A name would hide a type that the generated code needs |
-| `NINJ016` | Warning or error | A relationship generates nothing because the foreign key is missing or the kind is not supported (warning), or the foreign key has the wrong type (error) |
+| `NINJ016` | Warning or error | A relationship generates nothing because the foreign key is missing or the kind is not supported (warning), or the foreign key has the wrong type or belongs to two parents (error) |
 | `NINJ017` | Error | Relationships form a cycle, on PostgreSQL or SQL Server |
 
 ## JSON output

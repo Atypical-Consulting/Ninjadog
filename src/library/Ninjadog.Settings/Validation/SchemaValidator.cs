@@ -29,7 +29,7 @@ public static class SchemaValidator
                 false,
                 [
                     new ValidationDiagnostic(
-                        "SCHEMA",
+                        "PARSE",
                         $"Invalid JSON: {ex.Message}",
                         ValidationSeverity.Error,
                         "$")
