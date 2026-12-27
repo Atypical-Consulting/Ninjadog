@@ -32,7 +32,50 @@ public sealed class RepositoryTemplate
         var fileName = $"{st.ClassModelRepository}.cs";
         var entityKey = entity.Properties.GetEntityKey();
 
+        var keyType = CSharp.TypeName(entityKey.Type);
+
         var dapperAotAttribute = _aot ? "\n[DapperAot]" : string.Empty;
+
+        var insert = CSharp.Literal(SqlQueryBuilder.GenerateInsertQuery(entity, _sql));
+        var createBody = entity.HasDatabaseKey()
+            ? $"""
+               {st.VarModelDto}.{entityKey.PascalKey} = await connection.ExecuteScalarAsync<{keyType}>(
+                           {insert},
+                           {st.VarModelDto});
+
+                       return true;
+               """
+            : $"""
+               var result = await connection.ExecuteAsync(
+                           {insert},
+                           {st.VarModelDto});
+
+                       return result > 0;
+               """;
+
+        var updateBody = SqlQueryBuilder.GenerateUpdateQuery(entity, _sql) is { } update
+            ? $"""
+               using var connection = await connectionFactory.CreateConnectionAsync();
+
+                       var result = await connection.ExecuteAsync(
+                           {CSharp.Literal(update)},
+                           {st.VarModelDto});
+
+                       return result > 0;
+               """
+            : $"return await GetAsync({st.VarModelDto}.{entityKey.PascalKey}) is not null;";
+
+        // DynamicParameters does not use the type handlers of Dapper.AOT, and SQLite stores a Guid as text.
+        var filterValue = _aot && _sql.Provider is not ("postgresql" or "sqlserver")
+            ? "value is Guid ? value.ToString() : value"
+            : "value";
+
+        // The key comes last in every order, so that pages never overlap.
+        var keyColumn = _sql.Quote(entityKey.PascalKey);
+        var sortableColumns = string.Join(
+            ",\n",
+            entity.Properties.FromKeys().Select(p =>
+                $"        [\"{p.PascalKey}\"] = {CSharp.Literal(_sql.Quote(p.PascalKey))}"));
 
         var content =
             $$"""
@@ -46,116 +89,97 @@ public sealed class RepositoryTemplate
               public partial class {{st.ClassModelRepository}}(IDbConnectionFactory connectionFactory)
                   : {{st.InterfaceModelRepository}}
               {
-                  public async Task<bool> CreateAsync({{st.ClassModelDto}} {{st.VarModel}})
+                  // Only these names reach the SQL text; every value is a parameter.
+                  private static readonly Dictionary<string, string> Columns = new(StringComparer.OrdinalIgnoreCase)
+                  {
+              {{sortableColumns}}
+                  };
+
+                  public async Task<bool> CreateAsync({{st.ClassModelDto}} {{st.VarModelDto}})
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
 
-                      var result = await connection.ExecuteAsync(
-                          @"{{SqlQueryBuilder.GenerateInsertQuery(entity, _sql)}}",
-                          {{st.VarModel}});
-
-                      return result > 0;
+                      {{createBody}}
                   }
 
-                  public async Task<{{st.ClassModelDto}}?> GetAsync({{entityKey.Type}} id)
+                  public async Task<{{st.ClassModelDto}}?> GetAsync({{keyType}} id)
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
 
                       return await connection.QuerySingleOrDefaultAsync<{{st.ClassModelDto}}>(
-                          "{{SqlQueryBuilder.GenerateSelectOneQuery(entity, _sql)}}",
+                          {{CSharp.Literal(SqlQueryBuilder.GenerateSelectOneQuery(entity, _sql))}},
                           new { {{entityKey.PascalKey}} = id });
                   }
 
                   public async Task<IEnumerable<{{st.ClassModelDto}}>> GetAllAsync(
                       int page, int pageSize,
-                      Dictionary<string, string>? filters = null,
+                      Dictionary<string, object>? filters = null,
                       string? sortBy = null,
                       bool sortDescending = false)
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
 
-                      var (whereClause, parameters) = BuildWhereClause(filters);
+                      var (where, parameters) = BuildFilters(filters);
                       parameters.Add("PageSize", pageSize);
-                      parameters.Add("Offset", (page - 1) * pageSize);
+                      parameters.Add("Offset", (page - 1L) * pageSize);
 
-                      var orderBy = BuildOrderByClause(sortBy, sortDescending);
-                      {{SqlQueryBuilder.GenerateGetAllSqlBuilder(entity, _sql)}}
+                      var sql = {{CSharp.Literal(SqlQueryBuilder.GenerateSelectAllQuery(entity, _sql, "*"))}}
+                          + $"{where} ORDER BY {BuildOrderBy(sortBy, sortDescending)} {{SqlQueryBuilder.GeneratePaging(_sql)}}";
 
                       return await connection.QueryAsync<{{st.ClassModelDto}}>(sql, parameters);
                   }
 
-                  public async Task<int> CountAsync(Dictionary<string, string>? filters = null)
+                  public async Task<int> CountAsync(Dictionary<string, object>? filters = null)
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
 
-                      var (whereClause, parameters) = BuildWhereClause(filters);
-                      {{SqlQueryBuilder.GenerateCountSqlBuilder(entity, _sql.SoftDelete)}}
+                      var (where, parameters) = BuildFilters(filters);
+                      var sql = {{CSharp.Literal(SqlQueryBuilder.GenerateSelectAllQuery(entity, _sql, "COUNT(*)"))}} + where;
 
                       return await connection.ExecuteScalarAsync<int>(sql, parameters);
                   }
 
-                  public async Task<bool> UpdateAsync({{st.ClassModelDto}} {{st.VarModel}})
+                  public async Task<bool> UpdateAsync({{st.ClassModelDto}} {{st.VarModelDto}})
                   {
-                      using var connection = await connectionFactory.CreateConnectionAsync();
-
-                      var result = await connection.ExecuteAsync(
-                          @"{{SqlQueryBuilder.GenerateUpdateQuery(entity, _sql)}}",
-                          {{st.VarModel}});
-
-                          return result > 0;
+                      {{updateBody}}
                   }
 
-                  public async Task<bool> DeleteAsync({{entityKey.Type}} id)
+                  public async Task<bool> DeleteAsync({{keyType}} id)
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
 
                       var result = await connection.ExecuteAsync(
-                          @"{{SqlQueryBuilder.GenerateDeleteQuery(entity, _sql)}}",
+                          {{CSharp.Literal(SqlQueryBuilder.GenerateDeleteQuery(entity, _sql))}},
                           new { {{entityKey.PascalKey}} = id });
 
                       return result > 0;
                   }
 
-                  private static readonly HashSet<string> AllowedColumns = new(StringComparer.OrdinalIgnoreCase)
+                  private static (string Where, DynamicParameters Parameters) BuildFilters(Dictionary<string, object>? filters)
                   {
-                      {{SqlQueryBuilder.GenerateAllowedColumns(entity)}}
-                  };
+                      var where = string.Empty;
+                      var parameters = new DynamicParameters();
 
-                  private static (string WhereClause, Dictionary<string, object> Parameters) BuildWhereClause(
-                      Dictionary<string, string>? filters)
-                  {
-                      var parameters = new Dictionary<string, object>();
-                      if (filters is null || filters.Count == 0)
+                      foreach (var (name, value) in filters ?? [])
                       {
-                          return (string.Empty, parameters);
-                      }
-
-                      var conditions = new List<string>();
-                      foreach (var (key, value) in filters)
-                      {
-                          if (AllowedColumns.Contains(key))
+                          if (Columns.TryGetValue(name, out var column))
                           {
-                              conditions.Add($"{key} = @Filter_{key}");
-                              parameters[$"Filter_{key}"] = value;
+                              where += $" AND {column} = @Filter_{name}";
+                              parameters.Add($"Filter_{name}", {{filterValue}});
                           }
                       }
 
-                      var whereClause = conditions.Count > 0
-                          ? string.Join(" AND ", conditions)
-                          : string.Empty;
-
-                      return (whereClause, parameters);
+                      return (where, parameters);
                   }
 
-                  private static string BuildOrderByClause(string? sortBy, bool sortDescending)
+                  private static string BuildOrderBy(string? sortBy, bool sortDescending)
                   {
-                      if (string.IsNullOrEmpty(sortBy) || !AllowedColumns.Contains(sortBy))
-                      {
-                          return string.Empty;
-                      }
-
+                      const string key = {{CSharp.Literal(keyColumn)}};
                       var direction = sortDescending ? "DESC" : "ASC";
-                      return $"{sortBy} {direction}";
+
+                      return Columns.TryGetValue(sortBy ?? string.Empty, out var column) && column != key
+                          ? $"{column} {direction}, {key}"
+                          : $"{key} {direction}";
                   }
               }
               """;

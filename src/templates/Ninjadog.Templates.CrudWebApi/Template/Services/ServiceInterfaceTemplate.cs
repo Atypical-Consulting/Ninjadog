@@ -21,10 +21,9 @@ public sealed class ServiceInterfaceTemplate
         var content =
             $$"""
 
-              using {{rootNamespace}}.Domain;
-              using FluentValidation;
-
               {{WriteFileScopedNamespace(ns)}}
+
+              {{entity.GenerateDomainAlias()}}
 
               public partial interface {{st.InterfaceModelService}}
               {
@@ -33,7 +32,6 @@ public sealed class ServiceInterfaceTemplate
                   /// </summary>
                   /// <param name="{{st.VarModel}}">The {{st.ModelHumanized}} to create.</param>
                   /// <returns>True if the creation was successful, false otherwise.</returns>
-                  /// <exception cref="ValidationException">Thrown if a {{st.ModelHumanized}} with the same ID already exists.</exception>
                   Task<bool> CreateAsync({{st.Model}} {{st.VarModel}});
 
                   /// <summary>
@@ -41,20 +39,20 @@ public sealed class ServiceInterfaceTemplate
                   /// </summary>
                   /// <param name="id">The ID of the {{st.ModelHumanized}} to retrieve.</param>
                   /// <returns>The requested {{st.ModelHumanized}}, or null if not found.</returns>
-                  Task<{{st.Model}}?> GetAsync({{entityKey.Type}} id);
+                  Task<{{st.Model}}?> GetAsync({{CSharp.TypeName(entityKey.Type)}} id);
 
                   /// <summary>
                   /// Retrieves a paginated, filterable, and sortable list of {{st.ModelsHumanized}}.
                   /// </summary>
                   /// <param name="page">The page number (1-based).</param>
                   /// <param name="pageSize">The number of items per page.</param>
-                  /// <param name="filters">Optional dictionary of property name/value pairs to filter by.</param>
+                  /// <param name="filters">Optional property values to filter by, each of the type of its property.</param>
                   /// <param name="sortBy">Optional property name to sort by.</param>
                   /// <param name="sortDescending">Whether to sort in descending order.</param>
                   /// <returns>A tuple containing the items and total count.</returns>
                   Task<(IEnumerable<{{st.Model}}> Items, int TotalCount)> GetAllAsync(
                       int page, int pageSize,
-                      Dictionary<string, string>? filters = null,
+                      Dictionary<string, object>? filters = null,
                       string? sortBy = null,
                       bool sortDescending = false);
 
@@ -70,7 +68,7 @@ public sealed class ServiceInterfaceTemplate
                   /// </summary>
                   /// <param name="id">The ID of the {{st.ModelHumanized}} to delete.</param>
                   /// <returns>True if the deletion was successful, false otherwise.</returns>
-                  Task<bool> DeleteAsync({{entityKey.Type}} id);
+                  Task<bool> DeleteAsync({{CSharp.TypeName(entityKey.Type)}} id);
               }
               """;
 

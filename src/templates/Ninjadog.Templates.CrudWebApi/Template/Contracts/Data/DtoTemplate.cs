@@ -23,42 +23,10 @@ public sealed class DtoTemplate : NinjadogTemplate
 
               public partial class {{st.ClassModelDto}}
               {
-              {{GenerateDtoProperties(entity)}}
+              {{EntityCode.GenerateModelProperties(entity)}}
               }
               """;
 
         return CreateNinjadogContentFile(fileName, content);
-    }
-
-    /// <summary>
-    /// Generates DTO properties with database-friendly types.
-    /// DateOnly is mapped to DateTime. Guid is kept as-is (Dapper handles the conversion).
-    /// </summary>
-    private static string GenerateDtoProperties(NinjadogEntityWithKey entity)
-    {
-        return entity.Properties
-            .FromKeys()
-            .Select(GenerateDtoProperty)
-            .Aggregate((x, y) => $"{x}\n{y}");
-    }
-
-    private static string GenerateDtoProperty(NinjadogEntityPropertyWithKey p)
-    {
-        var dtoType = p.Type switch
-        {
-            "DateOnly" => "DateTime",
-            _ => p.Type
-        };
-
-        IndentedStringBuilder sb = new(1);
-        sb.Append($"public {dtoType} {p.PascalKey} {{ get; init; }}");
-
-        if (dtoType == "string")
-        {
-            sb.Append(" = default!;");
-        }
-
-        sb.AppendLine();
-        return sb.ToString();
     }
 }
