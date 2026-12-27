@@ -1,8 +1,4 @@
-![Ninjadog banner](.github/banner.png)
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Atypical-Consulting/Ninjadog/dev/logo.png" alt="Ninjadog logo" width="256" />
-</p>
+![Ninjadog banner](https://raw.githubusercontent.com/Atypical-Consulting/Ninjadog/dev/.github/banner.png)
 
 # Ninjadog
 
@@ -129,7 +125,7 @@ claude mcp add ninjadog -- ninjadog mcp
 }
 ```
 
-An agent without MCP can use the command line: `ninjadog validate --json` and `ninjadog build --json` print one JSON report. See [Agents and MCP](docs/agents.md).
+An agent without MCP can use the command line: `ninjadog validate --json` and `ninjadog build --json` print one JSON report. See [Agents and MCP](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/agents.md).
 
 ## What It Guarantees
 
@@ -153,9 +149,9 @@ The quick start above gives two projects and a solution:
 
 Options in `ninjadog.json` add JWT authentication, rate limiting, API versioning, CORS, soft delete, audit columns, enums, seed data and Native AOT. The database is SQLite, PostgreSQL or SQL Server.
 
-The full HTTP contract is in [The Generated API](docs/generated-api.md).
+The full HTTP contract is in [The Generated API](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/generated-api.md).
 
-**Your own code** goes in new files next to the generated ones. Most generated types are `partial`, and a new endpoint class is found without registration. See [Add your own code](docs/generated-api.md#add-your-own-code).
+**Your own code** goes in new files next to the generated ones. Most generated types are `partial`, and a new endpoint class is found without registration. See [Add your own code](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/generated-api.md#add-your-own-code).
 
 ## Limits
 
@@ -180,11 +176,11 @@ The full HTTP contract is in [The Generated API](docs/generated-api.md).
 | `ninjadog ui` | Open the web editor (frozen) |
 | `ninjadog docs` | Open the documentation |
 
-Options and exit codes are in the [CLI reference](docs/cli.md).
+Options and exit codes are in the [CLI reference](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/cli.md).
 
 ## Upgrading to 2.0
 
-Version 2.0 needs .NET 11, and it changes the generated code and API. A project made with 1.x has no lock file, so its first `ninjadog build` reports conflicts and writes nothing. Read [Upgrading to 2.0](docs/upgrading.md) before you run `--force`.
+Version 2.0 needs .NET 11, and it changes the generated code and API. A project made with 1.x has no lock file, so its first `ninjadog build` reports conflicts and writes nothing. Read [Upgrading to 2.0](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/upgrading.md) before you run `--force`.
 
 ## Tech Stack
 
@@ -198,22 +194,20 @@ Version 2.0 needs .NET 11, and it changes the generated code and API. A project 
 
 ## Documentation
 
-- [Getting Started](docs/getting-started.md)
-- [Agents and MCP](docs/agents.md)
-- [Configuration](docs/configuration.md)
-- [Validation](docs/validation.md)
-- [CLI](docs/cli.md)
-- [The Generated API](docs/generated-api.md)
-- [Upgrading to 2.0](docs/upgrading.md)
-- [Architecture](docs/architecture.md)
+- [Getting Started](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/getting-started.md)
+- [Agents and MCP](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/agents.md)
+- [Configuration](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/configuration.md)
+- [Validation](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/validation.md)
+- [CLI](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/cli.md)
+- [The Generated API](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/generated-api.md)
+- [Upgrading to 2.0](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/upgrading.md)
+- [Architecture](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/architecture.md)
 
 ## Roadmap
 
 - [x] Deterministic output and a lock file
 - [x] MCP server, skill and Claude Code plugin
 - [x] PostgreSQL and SQL Server
-- [ ] Per-role access on endpoints
-- [ ] `ManyToMany` relationships
 
 The [issues](https://github.com/Atypical-Consulting/ninjadog/issues) have the rest.
 
@@ -227,13 +221,11 @@ cd ninjadog
 dotnet run build.cs -- test
 ```
 
-See [Contributing](docs/contributing.md) for where things are and how the snapshot tests work.
+See [Contributing](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/contributing.md) for where things are and how the snapshot tests work.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
-
-[![Contributors](https://contrib.rocks/image?repo=Atypical-Consulting/ninjadog)](https://github.com/Atypical-Consulting/ninjadog/graphs/contributors)
+Apache License 2.0. See [LICENSE](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/LICENSE).
 
 <!-- portfolio-nugetkeep:start -->
 ---

@@ -14,12 +14,6 @@ public sealed record EntityDiff(
     IReadOnlyList<RelationshipDiff> RelationshipChanges)
 {
     /// <summary>
-    /// Gets a value indicating whether any property types changed (requires migration attention).
-    /// </summary>
-    public bool HasTypeChanges =>
-        PropertyChanges.Any(p => p.TypeChanged);
-
-    /// <summary>
     /// Gets the properties that were added.
     /// </summary>
     public IEnumerable<PropertyDiff> AddedProperties =>

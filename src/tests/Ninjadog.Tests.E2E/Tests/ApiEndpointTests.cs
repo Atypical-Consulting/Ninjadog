@@ -34,6 +34,20 @@ public sealed class ApiEndpointTests(NinjadogUiFixture server, PlaywrightFixture
         return Task.CompletedTask;
     }
 
+    [Theory]
+    [InlineData("Origin", "https://evil.example")]
+    [InlineData("Host", "evil.example")]
+    public async Task SaveConfig_FromAnotherSite_IsRefused(string header, string value)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/config") { Content = new StringContent("{}") };
+        request.Headers.Add(header, value);
+
+        var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        File.Exists(server.ConfigPath).ShouldBeFalse();
+    }
+
     [Fact]
     public async Task GetConfig_NoFile_ReturnsEmptyObject()
     {
@@ -102,13 +116,16 @@ public sealed class ApiEndpointTests(NinjadogUiFixture server, PlaywrightFixture
     [Fact]
     public async Task PostBuild_WithConfig_ReturnsSuccess()
     {
-        server.SeedConfigJson("""{"config":{"name":"Build"}}""");
+        server.SeedConfigJson("""
+            {
+              "config": { "name": "Shop", "version": "1.0.0", "description": "Books", "rootNamespace": "Shop", "outputPath": "shop" },
+              "entities": { "Book": { "properties": { "Id": { "type": "int", "isKey": true } } } }
+            }
+            """);
 
         var response = await _client.PostAsync("/api/build", null);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-
         var body = await response.Content.ReadAsStringAsync();
-        body.ShouldContain("success");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
     }
 
     [Fact]

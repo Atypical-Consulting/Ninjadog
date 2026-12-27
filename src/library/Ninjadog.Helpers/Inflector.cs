@@ -8,12 +8,11 @@ namespace Ninjadog.Helpers;
 
 /// <summary>
 /// Provides methods for string manipulations commonly used in inflecting words between different cases.
-/// This static class includes functionality for pluralization, singularization, and various case conversions.
+/// This static class includes functionality for pluralization and various case conversions.
 /// </summary>
 public static partial class Inflector
 {
     private static readonly List<InflectorRule> _plurals = [];
-    private static readonly List<InflectorRule> _singulars = [];
     private static readonly List<string> _uncountables = [];
 
     static Inflector()
@@ -35,31 +34,6 @@ public static partial class Inflector
         AddPlural("([m|l])ouse$", "$1ice");
         AddPlural("^(ox)$", "$1en");
         AddPlural("(quiz)$", "$1zes");
-
-        AddSingular("s$", string.Empty);
-        AddSingular("(n)ews$", "$1ews");
-        AddSingular("([ti])a$", "$1um");
-        AddSingular("((a)naly|(b)a|(d)iagno|(p)arenthe|(p)rogno|(s)ynop|(t)he)ses$", "$1$2sis");
-        AddSingular("(^analy)ses$", "$1sis");
-        AddSingular("([^f])ves$", "$1fe");
-        AddSingular("(hive)s$", "$1");
-        AddSingular("(tive)s$", "$1");
-        AddSingular("([lr])ves$", "$1f");
-        AddSingular("([^aeiouy]|qu)ies$", "$1y");
-        AddSingular("(s)eries$", "$1eries");
-        AddSingular("(m)ovies$", "$1ovie");
-        AddSingular("(x|ch|ss|sh)es$", "$1");
-        AddSingular("([m|l])ice$", "$1ouse");
-        AddSingular("(bus)es$", "$1");
-        AddSingular("(o)es$", "$1");
-        AddSingular("(shoe)s$", "$1");
-        AddSingular("(cris|ax|test)es$", "$1is");
-        AddSingular("(octop|vir|alumn|fung)i$", "$1us");
-        AddSingular("(alias|status)es$", "$1");
-        AddSingular("^(ox)en", "$1");
-        AddSingular("(vert|ind)ices$", "$1ex");
-        AddSingular("(matr)ices$", "$1ix");
-        AddSingular("(quiz)zes$", "$1");
 
         AddIrregular("person", "people");
         AddIrregular("man", "men");
@@ -88,30 +62,7 @@ public static partial class Inflector
     /// <returns>The plural form of the word.</returns>
     public static string Pluralize(this string word)
     {
-        return ApplyRules(_plurals, word)!;
-    }
-
-    /// <summary>
-    /// Converts a word to its singular form.
-    /// </summary>
-    /// <param name="word">The word to be singularized.</param>
-    /// <returns>The singular form of the word.</returns>
-    public static string Singularize(this string word)
-    {
-        return ApplyRules(_singulars, word)!;
-    }
-
-    /// <summary>
-    /// Converts a word to title case.
-    /// </summary>
-    /// <param name="word">The word to be converted to title case.</param>
-    /// <returns>The word in title case.</returns>
-    public static string Titleize(this string word)
-    {
-        return Regex.Replace(
-            Humanize(Underscore(word)),
-            @"\b([a-z])",
-            match => match.Captures[0].Value.ToUpperInvariant());
+        return ApplyRules(word)!;
     }
 
     /// <summary>
@@ -198,26 +149,6 @@ public static partial class Inflector
     }
 
     /// <summary>
-    /// Converts a numeric string to its ordinal representation.
-    /// </summary>
-    /// <param name="numberString">The numeric string to be ordinalized.</param>
-    /// <returns>The ordinal representation of the number.</returns>
-    public static string Ordinalize(this string numberString)
-    {
-        return Ordanize(int.Parse(numberString, null), numberString);
-    }
-
-    /// <summary>
-    /// Converts a number to its ordinal representation.
-    /// </summary>
-    /// <param name="number">The number to be ordinalized.</param>
-    /// <returns>The ordinal representation of the number.</returns>
-    public static string Ordinalize(this int number)
-    {
-        return Ordanize(number, number.ToString((IFormatProvider?)null));
-    }
-
-    /// <summary>
     /// Converts an underscored word to a dashed (kebab case) format.
     /// </summary>
     /// <param name="underscoredWord">The underscored word to be dasherized.</param>
@@ -230,7 +161,6 @@ public static partial class Inflector
     private static void AddIrregular(string singular, string plural)
     {
         AddPlural($"({singular[0]}){singular[1..]}$", $"$1{plural[1..]}");
-        AddSingular($"({plural[0]}){plural[1..]}$", $"$1{singular[1..]}");
     }
 
     private static void AddUncountable(string word)
@@ -243,12 +173,7 @@ public static partial class Inflector
         _plurals.Add(new InflectorRule(rule, replacement));
     }
 
-    private static void AddSingular(string rule, string replacement)
-    {
-        _singulars.Add(new InflectorRule(rule, replacement));
-    }
-
-    private static string? ApplyRules(List<InflectorRule> rules, string word)
+    private static string? ApplyRules(string word)
     {
         var result = word;
 
@@ -257,30 +182,15 @@ public static partial class Inflector
             return result;
         }
 
-        for (var i = rules.Count - 1; i >= 0; i--)
+        for (var i = _plurals.Count - 1; i >= 0; i--)
         {
-            if ((result = rules[i].Apply(word)) != null)
+            if ((result = _plurals[i].Apply(word)) != null)
             {
                 break;
             }
         }
 
         return result;
-    }
-
-    private static string Ordanize(int number, string numberString)
-    {
-        var nMod100 = number % 100;
-
-        return nMod100 is >= 11 and <= 13
-            ? $"{numberString}th"
-            : (number % 10) switch
-            {
-                1 => $"{numberString}st",
-                2 => $"{numberString}nd",
-                3 => $"{numberString}rd",
-                _ => $"{numberString}th",
-            };
     }
 
     [GeneratedRegex("([A-Z]+)([A-Z][a-z])")]

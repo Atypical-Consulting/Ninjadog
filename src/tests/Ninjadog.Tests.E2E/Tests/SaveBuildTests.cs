@@ -41,57 +41,31 @@ public sealed class SaveBuildTests(NinjadogUiFixture server, PlaywrightFixture p
     }
 
     [Fact]
-    public async Task Build_NoConfig_ShowsBuildConsole()
+    public async Task Build_InvalidConfig_ShowsTheError()
     {
-        // Delete config if it exists
-        if (File.Exists(Server.ConfigPath))
-        {
-            File.Delete(Server.ConfigPath);
-        }
-
         await NavigateToUiAsync();
-
-        // Build should save first, then build
-        await FillFieldAsync("name", "BuildTest");
+        await FillFieldAsync("name", "NoEntities");
         await Page.ClickAsync("#btn-build");
 
-        // Build console should appear
-        var console = await Page.WaitForSelectorAsync("#build-console:not(.hidden)");
-        console.ShouldNotBeNull();
+        await WaitForToastAsync("Build failed");
     }
 
     [Fact]
-    public async Task Build_WithConfig_ShowsSuccess()
+    public async Task Build_WithConfig_WritesTheProject()
     {
         await NavigateToUiAsync();
+        await Page.ClickAsync("#btn-start-template");
+        await Page.ClickAsync("[data-template='todo']");
+        await WaitForToastAsync("Template applied");
 
-        await FillFieldAsync("name", "BuildSuccess");
         await Page.ClickAsync("#btn-build");
 
-        // Should save first, so config exists
-        await Page.WaitForTimeoutAsync(500);
-
-        // Build console should show
-        var console = await Page.WaitForSelectorAsync("#build-console:not(.hidden)");
-        console.ShouldNotBeNull();
-
-        // Toast should show success
         await WaitForToastAsync("Build succeeded");
-    }
-
-    [Fact]
-    public async Task BuildConsole_CloseButton()
-    {
-        await NavigateToUiAsync();
-        await FillFieldAsync("name", "CloseTest");
-        await Page.ClickAsync("#btn-build");
-
-        await Page.WaitForSelectorAsync("#build-console:not(.hidden)");
+        (await Page.WaitForSelectorAsync("#build-console:not(.hidden)")).ShouldNotBeNull();
+        File.Exists(Path.Combine(Server.TempDir, "ninjadog.lock.json")).ShouldBeTrue();
 
         await Page.ClickAsync("#build-console-close");
-
-        var hidden = await Page.EvalOnSelectorAsync<bool>("#build-console", "el => el.classList.contains('hidden')");
-        hidden.ShouldBeTrue();
+        (await Page.EvalOnSelectorAsync<bool>("#build-console", "el => el.classList.contains('hidden')")).ShouldBeTrue();
     }
 
     [Fact]

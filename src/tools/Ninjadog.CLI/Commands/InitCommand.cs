@@ -47,7 +47,7 @@ internal sealed class InitCommand
 
             var resultSettings = ShouldPrompt(settings)
                 ? CollectSettingsInteractively(settings)
-                : ResolveUseCase(settings.UseCase, () => BuildNonInteractiveSettings(settings));
+                : ResolveUseCase(settings, settings.UseCase, () => BuildNonInteractiveSettings(settings));
 
             var json = InjectSchema(resultSettings.ToJsonString());
             var validation = NinjadogConfigValidator.Validate(json);
@@ -73,7 +73,7 @@ internal sealed class InitCommand
         _ = SelectTemplate(settings);
         var useCase = SelectUseCase(settings);
 
-        return ResolveUseCase(useCase, () => CollectInteractiveSettings(settings));
+        return ResolveUseCase(settings, useCase, () => CollectInteractiveSettings(settings));
     }
 
     private static void ValidateCliArguments(InitCommandSettings settings)
@@ -91,13 +91,22 @@ internal sealed class InitCommand
         }
     }
 
-    private static NinjadogSettings ResolveUseCase(string? useCase, Func<NinjadogSettings> fallback)
+    private static NinjadogSettings ResolveUseCase(InitCommandSettings settings, string? useCase, Func<NinjadogSettings> fallback)
     {
-        return useCase switch
+        NinjadogSettings? resolved = useCase switch
         {
             "TodoApp" => UseCaseSettings.TodoApp(),
             "RestaurantBooking" => UseCaseSettings.RestaurantBooking(),
-            _ => fallback(),
+            _ => null,
+        };
+
+        return resolved is null ? fallback() : resolved with
+        {
+            Config = resolved.Config with
+            {
+                Name = settings.Name ?? resolved.Config.Name,
+                RootNamespace = settings.Namespace ?? settings.Name ?? resolved.Config.RootNamespace,
+            },
         };
     }
 

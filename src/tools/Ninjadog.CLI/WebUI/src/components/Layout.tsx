@@ -8,7 +8,6 @@ import ShortcutsOverlay from './ShortcutsOverlay';
 import TemplatePicker from './TemplatePicker';
 import ImportModal from './ImportModal';
 import BuildConsole from './BuildConsole';
-import ChatPanel from './ChatPanel';
 import { useUiStore } from '../store/ui-store';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useValidation } from '../hooks/useValidation';
@@ -66,8 +65,6 @@ export default function Layout() {
             <JsonPanel width={viewMode === 'json' ? '100%' : `${panelWidth}px`} />
           </div>
         )}
-
-        <ChatPanel />
       </div>
 
       <BuildConsole />

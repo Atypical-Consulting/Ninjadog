@@ -23,13 +23,4 @@ public sealed record PropertyDiff(
         && Before is not null
         && After is not null
         && Before.Type != After.Type;
-
-    /// <summary>
-    /// Gets a value indicating whether only validation constraints changed (type remained the same).
-    /// </summary>
-    public bool OnlyConstraintsChanged =>
-        Kind == ChangeKind.Modified
-        && Before is not null
-        && After is not null
-        && Before.Type == After.Type;
 }

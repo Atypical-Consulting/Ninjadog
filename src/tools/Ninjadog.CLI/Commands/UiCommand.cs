@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Ninjadog.CLI.AI;
 using Ninjadog.CLI.Utilities;
 using Ninjadog.Engine;
 using Ninjadog.Evolution;
@@ -57,6 +56,19 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
         builder.Logging.ClearProviders();
 
         var app = builder.Build();
+
+        // Any web page can send a request to localhost, and a rebound DNS name can read the answer.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Host.Host is not ("localhost" or "127.0.0.1")
+                || (ctx.Request.Headers.Origin is [{ } origin, ..] && origin != $"http://{ctx.Request.Host}"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
+            await next();
+        });
 
         // Serve embedded static files (Vite build output in WebUI/dist)
         var embeddedProvider = new EmbeddedFileProvider(
@@ -172,50 +184,6 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
         {
             var schemaJson = SchemaProvider.GetSchemaText();
             return Results.Content(schemaJson, "application/json");
-        });
-
-        // API: Generate config from natural language using AI
-        app.MapPost("/api/generate", async (HttpContext ctx) =>
-        {
-            var body = await ReadBodyAsync(ctx);
-
-            List<ChatMessage> messages;
-            try
-            {
-                using var doc = JsonDocument.Parse(body);
-                var messagesArray = doc.RootElement.GetProperty("messages");
-                messages = [.. messagesArray.EnumerateArray()
-                    .Select(m => new ChatMessage(
-                        m.GetProperty("role").GetString()!,
-                        m.GetProperty("content").GetString()!))];
-            }
-            catch (Exception ex)
-            {
-                return Results.Json(
-                    new { success = false, error = $"Invalid request: {ex.Message}" },
-                    statusCode: 400);
-            }
-
-            var result = await ConfigGenerator.GenerateAsync(messages, ctx.RequestAborted);
-
-            return Results.Json(new
-            {
-                result.Success,
-                result.Json,
-                result.Error,
-                Validation = result.Validation is not null
-                    ? new
-                    {
-                        result.Validation.IsValid,
-                        Diagnostics = result.Validation.Diagnostics.Select(d => new
-                        {
-                            d.Path,
-                            d.Message,
-                            Severity = d.Severity.ToString().ToLowerInvariant()
-                        })
-                    }
-                    : null
-            });
         });
 
         // API: List directories for folder picker

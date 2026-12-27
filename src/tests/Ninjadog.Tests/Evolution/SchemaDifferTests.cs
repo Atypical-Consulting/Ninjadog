@@ -131,7 +131,6 @@ public class SchemaDifferTests
 
         diff.HasChanges.ShouldBeTrue();
         var entity = diff.ModifiedEntities.First();
-        entity.HasTypeChanges.ShouldBeTrue();
 
         var propDiff = entity.ModifiedProperties.First();
         propDiff.TypeChanged.ShouldBeTrue();
@@ -160,7 +159,6 @@ public class SchemaDifferTests
 
         diff.HasChanges.ShouldBeTrue();
         var propDiff = diff.ModifiedEntities.First().ModifiedProperties.First();
-        propDiff.OnlyConstraintsChanged.ShouldBeTrue();
         propDiff.TypeChanged.ShouldBeFalse();
     }
 

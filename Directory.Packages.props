@@ -6,7 +6,6 @@
 
   <ItemGroup Label="Product">
     <PackageVersion Include="JsonSchema.Net" Version="9.7.3" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />

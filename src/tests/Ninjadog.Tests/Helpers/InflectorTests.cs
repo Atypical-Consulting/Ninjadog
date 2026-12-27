@@ -31,28 +31,6 @@ public class InflectorTests
     }
 
     [Theory]
-    [InlineData("products", "product")]
-    [InlineData("categories", "category")]
-    [InlineData("statuses", "status")]
-    [InlineData("buses", "bus")]
-    [InlineData("octopi", "octopus")]
-    [InlineData("aliases", "alias")]
-    [InlineData("analyses", "analysis")]
-    [InlineData("halves", "half")]
-    [InlineData("hives", "hive")]
-    [InlineData("queries", "query")]
-    [InlineData("boxes", "box")]
-    [InlineData("churches", "church")]
-    [InlineData("matrices", "matrix")]
-    [InlineData("mice", "mouse")]
-    [InlineData("oxen", "ox")]
-    [InlineData("quizzes", "quiz")]
-    public void Singularize_ReturnsCorrectSingularForm(string plural, string expected)
-    {
-        Assert.Equal(expected, plural.Singularize());
-    }
-
-    [Theory]
     [InlineData("person", "people")]
     [InlineData("man", "men")]
     [InlineData("child", "children")]
@@ -60,16 +38,6 @@ public class InflectorTests
     public void Pluralize_HandlesIrregularWords(string singular, string expected)
     {
         Assert.Equal(expected, singular.Pluralize());
-    }
-
-    [Theory]
-    [InlineData("people", "person")]
-    [InlineData("men", "man")]
-    [InlineData("children", "child")]
-    [InlineData("geese", "goose")]
-    public void Singularize_HandlesIrregularWords(string plural, string expected)
-    {
-        Assert.Equal(expected, plural.Singularize());
     }
 
     [Theory]
@@ -86,23 +54,6 @@ public class InflectorTests
     public void Pluralize_ReturnsUncountableWordsUnchanged(string word)
     {
         Assert.Equal(word, word.Pluralize());
-    }
-
-    [Theory]
-    [InlineData("equipment")]
-    [InlineData("information")]
-    [InlineData("sheep")]
-    public void Singularize_ReturnsUncountableWordsUnchanged(string word)
-    {
-        Assert.Equal(word, word.Singularize());
-    }
-
-    [Theory]
-    [InlineData("some_title", "Some Title")]
-    [InlineData("the_first_name", "The First Name")]
-    public void Titleize_ConvertsUnderscoreToTitleCase(string input, string expected)
-    {
-        Assert.Equal(expected, input.Titleize());
     }
 
     [Theory]
@@ -154,38 +105,6 @@ public class InflectorTests
     public void Uncapitalize_LowercasesFirstLetter(string input, string expected)
     {
         Assert.Equal(expected, input.Uncapitalize());
-    }
-
-    [Theory]
-    [InlineData("1", "1st")]
-    [InlineData("2", "2nd")]
-    [InlineData("3", "3rd")]
-    [InlineData("4", "4th")]
-    [InlineData("11", "11th")]
-    [InlineData("12", "12th")]
-    [InlineData("13", "13th")]
-    [InlineData("21", "21st")]
-    [InlineData("22", "22nd")]
-    [InlineData("23", "23rd")]
-    [InlineData("100", "100th")]
-    [InlineData("101", "101st")]
-    [InlineData("111", "111th")]
-    public void Ordinalize_String_ReturnsCorrectOrdinal(string input, string expected)
-    {
-        Assert.Equal(expected, input.Ordinalize());
-    }
-
-    [Theory]
-    [InlineData(1, "1st")]
-    [InlineData(2, "2nd")]
-    [InlineData(3, "3rd")]
-    [InlineData(4, "4th")]
-    [InlineData(11, "11th")]
-    [InlineData(12, "12th")]
-    [InlineData(13, "13th")]
-    public void Ordinalize_Int_ReturnsCorrectOrdinal(int input, string expected)
-    {
-        Assert.Equal(expected, input.Ordinalize());
     }
 
     [Theory]

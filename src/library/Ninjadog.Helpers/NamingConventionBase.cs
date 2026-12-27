@@ -14,12 +14,6 @@ public abstract record NamingConventionBase(string Pascal)
         => Pascal.Camelize();
 
     /// <summary>
-    /// Gets the dashed (kebab case) version of the Pascal case string.
-    /// </summary>
-    protected virtual string Dashed
-        => Pascal.Underscore().Dasherize();
-
-    /// <summary>
     /// Gets the humanized (lowercase with spaces) version of the Pascal case string.
     /// </summary>
     protected virtual string Humanized
