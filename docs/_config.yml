@@ -1,5 +1,5 @@
 title: Ninjadog
-description: "Ninjadog is a .NET CLI tool that generates a complete, production-ready REST API from a single JSON config file. One config. Full REST API. Zero boilerplate."
+description: "Ninjadog is a .NET tool that turns one ninjadog.json into a CRUD Web API with its tests. Your LLM writes the JSON; the same JSON gives the same files."
 url: https://atypical-consulting.github.io
 baseurl: /Ninjadog
 lang: en

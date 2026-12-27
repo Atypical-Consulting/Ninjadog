@@ -266,20 +266,6 @@
 
     .sidebar__link--active svg { opacity: 1; }
 
-    .sidebar__children {
-      list-style: none;
-      padding-left: 1rem;
-      margin-top: 2px;
-    }
-
-    .sidebar__children .sidebar__link {
-      font-size: 0.82rem;
-      padding: 0.35rem 0.75rem;
-      color: var(--text-muted);
-    }
-
-    .sidebar__children .sidebar__link:hover { color: var(--text-secondary); }
-    .sidebar__children .sidebar__link--active { color: var(--accent-cyan); }
 
     /* ===== MAIN CONTENT ===== */
     .main {
@@ -771,35 +757,6 @@
 
     .doc-footer__copy a:hover { color: var(--accent-cyan); }
 
-    /* ===== BREADCRUMB ===== */
-    .breadcrumb {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      margin-bottom: 1.5rem;
-      font-size: 0.8rem;
-    }
-
-    .breadcrumb a {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-weight: 500;
-      transition: color 0.15s;
-    }
-
-    .breadcrumb a:hover { color: var(--accent-cyan); }
-
-    .breadcrumb__sep {
-      color: var(--text-muted);
-      opacity: 0.4;
-      font-size: 0.7rem;
-    }
-
-    .breadcrumb__current {
-      color: var(--text-secondary);
-      font-weight: 500;
-    }
-
     /* ===== PAGE ANIMATION ===== */
     .main {
       animation: pageIn 0.5s var(--ease-out-expo) both;
@@ -853,7 +810,7 @@
       </a>
     </div>
     <div class="topnav__right">
-      <a href="https://www.nuget.org/packages/Ninjadog.Engine" target="_blank" rel="noopener" class="topnav__link">
+      <a href="https://www.nuget.org/packages/Ninjadog" target="_blank" rel="noopener" class="topnav__link">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 002 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0022 16z"/></svg>
         NuGet
       </a>
@@ -874,7 +831,7 @@
     <aside class="sidebar" id="sidebar">
 
       <div class="sidebar__section">
-        <div class="sidebar__heading">Documentation</div>
+        <div class="sidebar__heading">Start</div>
         <ul class="sidebar__nav">
           <li>
             <a href="{{ '/' | relative_url }}" class="sidebar__link{% if page.title == 'Home' %} sidebar__link--active{% endif %}">
@@ -889,62 +846,57 @@
             </a>
           </li>
           <li>
-            <a href="{{ '/architecture' | relative_url }}" class="sidebar__link{% if page.title == 'Architecture' %} sidebar__link--active{% endif %}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-              Architecture
+            <a href="{{ '/agents' | relative_url }}" class="sidebar__link{% if page.title == 'Agents and MCP' %} sidebar__link--active{% endif %}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              Agents and MCP
+            </a>
+          </li>
+          <li>
+            <a href="{{ '/upgrading' | relative_url }}" class="sidebar__link{% if page.title == 'Upgrading to 2.0' %} sidebar__link--active{% endif %}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              Upgrading to 2.0
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar__section">
+        <div class="sidebar__heading">Reference</div>
+        <ul class="sidebar__nav">
+          <li>
+            <a href="{{ '/configuration' | relative_url }}" class="sidebar__link{% if page.title == 'Configuration' %} sidebar__link--active{% endif %}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              Configuration
+            </a>
+          </li>
+          <li>
+            <a href="{{ '/validation' | relative_url }}" class="sidebar__link{% if page.title == 'Validation' %} sidebar__link--active{% endif %}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Validation
             </a>
           </li>
           <li>
             <a href="{{ '/cli' | relative_url }}" class="sidebar__link{% if page.title == 'CLI' %} sidebar__link--active{% endif %}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-              CLI Reference
+              CLI
             </a>
           </li>
-        </ul>
-      </div>
-
-      <div class="sidebar__section">
-        <div class="sidebar__heading">Generators</div>
-        <ul class="sidebar__nav">
           <li>
-            <a href="{{ '/generators' | relative_url }}" class="sidebar__link{% if page.title == 'Generators' %} sidebar__link--active{% endif %}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-              Overview
-            </a>
-            <ul class="sidebar__children">
-              <li>
-                <a href="{{ '/generators/core' | relative_url }}" class="sidebar__link{% if page.title == 'Core' %} sidebar__link--active{% endif %}">Core</a>
-              </li>
-              <li>
-                <a href="{{ '/generators/endpoints' | relative_url }}" class="sidebar__link{% if page.title == 'Endpoints' %} sidebar__link--active{% endif %}">Endpoints</a>
-              </li>
-              <li>
-                <a href="{{ '/generators/contracts' | relative_url }}" class="sidebar__link{% if page.title == 'Contracts' %} sidebar__link--active{% endif %}">Contracts</a>
-              </li>
-              <li>
-                <a href="{{ '/generators/data-layer' | relative_url }}" class="sidebar__link{% if page.title == 'Data Layer' %} sidebar__link--active{% endif %}">Data Layer</a>
-              </li>
-              <li>
-                <a href="{{ '/generators/mapping' | relative_url }}" class="sidebar__link{% if page.title == 'Mapping' %} sidebar__link--active{% endif %}">Mapping</a>
-              </li>
-              <li>
-                <a href="{{ '/generators/validation' | relative_url }}" class="sidebar__link{% if page.title == 'Validation' %} sidebar__link--active{% endif %}">Validation</a>
-              </li>
-              <li>
-                <a href="{{ '/generators/openapi' | relative_url }}" class="sidebar__link{% if page.title == 'OpenAPI Summaries' %} sidebar__link--active{% endif %}">OpenAPI</a>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </div>
-
-      <div class="sidebar__section">
-        <div class="sidebar__heading">Resources</div>
-        <ul class="sidebar__nav">
-          <li>
-            <a href="{{ '/examples' | relative_url }}" class="sidebar__link{% if page.title == 'Generated Examples' %} sidebar__link--active{% endif %}">
+            <a href="{{ '/generated-api' | relative_url }}" class="sidebar__link{% if page.title == 'The Generated API' %} sidebar__link--active{% endif %}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-              Generated Examples
+              The Generated API
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar__section">
+        <div class="sidebar__heading">Project</div>
+        <ul class="sidebar__nav">
+          <li>
+            <a href="{{ '/architecture' | relative_url }}" class="sidebar__link{% if page.title == 'Architecture' %} sidebar__link--active{% endif %}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+              Architecture
             </a>
           </li>
           <li>
@@ -959,16 +911,6 @@
 
     <!-- Main content -->
     <main class="main">
-      {% if page.parent %}
-      <nav class="breadcrumb">
-        <a href="{{ '/' | relative_url }}">Home</a>
-        <span class="breadcrumb__sep">/</span>
-        <a href="{{ '/generators' | relative_url }}">Generators</a>
-        <span class="breadcrumb__sep">/</span>
-        <span class="breadcrumb__current">{{ page.title }}</span>
-      </nav>
-      {% endif %}
-
       {{ content }}
 
       <div class="doc-footer">

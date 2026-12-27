@@ -1,6 +1,6 @@
 ---
 title: Validation
-description: "How Ninjadog validates your ninjadog.json configuration: two-phase validation with JSON Schema conformance and semantic checks, diagnostic codes, severity levels, and IDE support."
+description: "The checks that Ninjadog runs on ninjadog.json, and what each diagnostic code means."
 layout: default
 nav_order: 5
 ---
@@ -8,232 +8,52 @@ nav_order: 5
 # Validation
 {: .no_toc }
 
-Catch configuration errors before code generation runs.
+`ninjadog validate` and `ninjadog build` run the same checks. A build with an error writes nothing.
 {: .fs-6 .fw-300 }
 
-<details open markdown="block">
-  <summary>Table of contents</summary>
-  {: .text-delta }
 1. TOC
 {:toc}
-</details>
 
 ---
 
-## Overview
+The JSON schema is checked first. When it passes, the rules below are checked. An **error** stops the build. A **warning** does not, except with `ninjadog validate --strict`.
 
-Ninjadog validates your `ninjadog.json` configuration in **two phases** before generating any code. This ensures that structural problems (malformed JSON, missing required fields) and logical problems (duplicate keys, invalid references) are caught early with clear, actionable diagnostics.
+## File and schema
 
-```mermaid
-flowchart LR
-    A["ninjadog.json"] --> B["Phase 1<br/>Schema Validation"]
-    B -->|Pass| C["Phase 2<br/>Semantic Validation"]
-    B -->|Fail| D["Errors reported"]
-    C -->|Pass| E["Code generation"]
-    C -->|Warnings/Errors| F["Diagnostics reported"]
-```
+| Code | Meaning |
+|---|---|
+| `NOT_FOUND` | The file does not exist |
+| `PARSE` | The file is not valid JSON, or a key appears twice |
+| `SCHEMA` | The structure is wrong: a missing or unknown property, a wrong type, a value that is not allowed |
+| `ERROR` | The build failed for another reason. The message says which |
+| `PATH` | MCP only: a path is not allowed |
 
-{: .note }
-> Phase 2 only runs if Phase 1 passes. This avoids cascading errors from malformed JSON.
+## Rules
 
-## Phase 1 -- Schema Validation
-
-Schema validation checks that your configuration conforms to the [JSON Schema draft-07](http://json-schema.org/draft-07/schema#) definition embedded in Ninjadog. It verifies:
-
-- **Structure** -- Required top-level sections (`config`, `entities`) are present
-- **Types** -- Values have the correct JSON types (string, boolean, integer, object, array)
-- **Required fields** -- Mandatory fields within each section exist (e.g., `config.name`, `config.version`, `config.rootNamespace`, `config.description`)
-- **Allowed values** -- Enum-constrained fields use valid values (e.g., `database.provider` must be `sqlite`, `postgresql`, or `sqlserver`)
-- **No extra properties** -- Unknown fields are rejected (`additionalProperties: false` throughout)
-
-### What the Schema Covers
-
-| Section | Required Fields | Optional Fields |
+| Code | Level | Meaning |
 |---|---|---|
-| `config` | `name`, `version`, `description`, `rootNamespace` | `outputPath`, `saveGeneratedFiles`, `cors`, `features`, `database` |
-| `config.cors` | `origins` | `methods`, `headers` |
-| `config.features` | -- | `softDelete`, `auditing` |
-| `config.database` | -- | `provider` |
-| `entities.<Name>` | `properties` | `relationships`, `seedData` |
-| `entities.<Name>.properties.<Prop>` | `type` | `isKey`, `required`, `maxLength`, `minLength`, `min`, `max`, `pattern` |
-| `entities.<Name>.relationships.<Rel>` | `relatedEntity`, `type` | -- |
-| `enums` | -- | (each enum is a string array) |
+| `NINJ001` | Error | An entity needs exactly one key, of type `Guid`, `int`, `long` or `string` |
+| `NINJ002` | Error | A relationship names an entity that does not exist |
+| `NINJ003` | Error | Seed data has a field that the entity does not have |
+| `NINJ004` | Error | A seed value is missing or does not fit the type of its property |
+| `NINJ005` | Error | Unknown property type, or `byte[]` with `aot` |
+| `NINJ006` | Error | `minLength` is greater than `maxLength` |
+| `NINJ007` | Error | `min` is greater than `max` |
+| `NINJ008` | Warning | A name is not in PascalCase |
+| `NINJ009` | Warning | An enum has the same value twice |
+| `NINJ010` | Warning | Two seed rows have the same key |
+| `NINJ011` | Error | A name is not a valid C# identifier, or is not a valid project name |
+| `NINJ012` | Error | Two entities have the same plural, or an entity and an enum have the same name |
+| `NINJ013` | Error | A property has a name that the generated class already uses |
+| `NINJ014` | Error | A constraint does not fit the type of the property, or `pattern` is not a valid regular expression |
+| `NINJ015` | Error | A name would hide a type that the generated code needs |
+| `NINJ016` | Warning or error | A relationship generates nothing because the foreign key is missing or the kind is not supported (warning), or the foreign key has the wrong type (error) |
+| `NINJ017` | Error | Relationships form a cycle, on PostgreSQL or SQL Server |
 
-### Schema Error Example
+## JSON output
 
-Given this configuration with a missing required field:
-
-```json
-{
-  "config": {
-    "name": "MyApi",
-    "version": "1.0.0"
-  },
-  "entities": {}
-}
+```bash
+ninjadog validate --json
 ```
 
-Schema validation reports:
-
-```
-SCHEMA  Error  $.config  Required properties ["description","rootNamespace"] are not present
-```
-
-## Phase 2 -- Semantic Validation
-
-Once the JSON structure is valid, Ninjadog parses the configuration and checks for logical correctness. Each check has a unique diagnostic code.
-
-### Diagnostic Codes
-
-| Code | Severity | Description |
-|---|---|---|
-| **NINJ001** | Error | Entity must have exactly one `isKey` property |
-| **NINJ002** | Error | Relationship references a non-existent entity |
-| **NINJ003** | Error | Seed data field name does not match any property |
-| **NINJ004** | Warning | Seed data value may not match the property type |
-| **NINJ005** | Error | Property type is not a built-in type and not defined in the `enums` section |
-| **NINJ006** | Error | `minLength` is greater than `maxLength` |
-| **NINJ007** | Error | `min` is greater than `max` |
-| **NINJ008** | Warning | Entity name is not PascalCase |
-| **NINJ009** | Warning | Enum contains duplicate values |
-| **NINJ010** | Warning | Seed data contains duplicate key values |
-
-### Built-in Types
-
-The following types are recognized as built-in. Any other type must be defined in the `enums` section or exist as an entity name:
-
-`string`, `int`, `Int32`, `long`, `Int64`, `float`, `Single`, `double`, `decimal`, `bool`, `Boolean`, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `byte[]`, `List<T>`
-
-### Semantic Error Example
-
-Given this configuration with two key properties and a non-existent relationship target:
-
-```json
-{
-  "config": {
-    "name": "MyApi",
-    "version": "1.0.0",
-    "description": "My API",
-    "rootNamespace": "MyApi"
-  },
-  "entities": {
-    "Order": {
-      "properties": {
-        "Id": { "type": "Guid", "isKey": true },
-        "Code": { "type": "string", "isKey": true },
-        "Status": { "type": "OrderStatus" }
-      },
-      "relationships": {
-        "customer": {
-          "relatedEntity": "Customer",
-          "type": "OneToMany"
-        }
-      }
-    }
-  }
-}
-```
-
-Semantic validation reports:
-
-```
-NINJ001  Error    $.entities.Order.properties         Entity 'Order' must have exactly one isKey property, but found 2.
-NINJ002  Error    $.entities.Order.relationships.customer.relatedEntity  Relationship 'customer' in entity 'Order' references non-existent entity 'Customer'.
-NINJ005  Error    $.entities.Order.properties.Status.type  Property 'Status' in entity 'Order' uses type 'OrderStatus' which is not a built-in type and is not defined in the enums section.
-```
-
-{: .tip }
-> Fix NINJ005 by adding an `enums` section: `"enums": { "OrderStatus": ["Pending", "Shipped", "Delivered"] }`.
-
-## Severity Levels
-
-| Severity | Meaning | Blocks Generation? |
-|---|---|---|
-| **Error** | The configuration cannot be used as-is | Yes |
-| **Warning** | A potential issue that may cause unexpected behavior | No |
-| **Info** | An informational note about the configuration | No |
-
-Errors prevent code generation from proceeding. Warnings are reported but do not block generation.
-
-## IDE Support with `$schema`
-
-Add a `$schema` property to your `ninjadog.json` to get autocomplete, inline documentation, and real-time validation in editors like VS Code, JetBrains Rider, and Neovim:
-
-```json
-{
-  "$schema": "https://raw.githubusercontent.com/Atypical-Consulting/Ninjadog/main/src/library/Ninjadog.Settings/Schema/ninjadog.schema.json",
-  "config": {
-    "name": "MyApi",
-    "version": "1.0.0",
-    "description": "My API",
-    "rootNamespace": "MyApi"
-  },
-  "entities": {
-    "Product": {
-      "properties": {
-        "Id": { "type": "Guid", "isKey": true },
-        "Name": { "type": "string" }
-      }
-    }
-  }
-}
-```
-
-{: .note }
-> The `$schema` property is ignored by Ninjadog at runtime -- it exists solely for editor integration. You can safely add or remove it without affecting code generation.
-
-### What You Get
-
-- **Autocomplete** -- Property names, enum values (`sqlite`, `postgresql`, `sqlserver`), and relationship types are suggested as you type
-- **Inline docs** -- Hover over any property to see its description from the schema
-- **Error highlighting** -- Missing required fields, wrong types, and unknown properties are underlined immediately
-
-## Programmatic Usage
-
-The validation framework is available in the `Ninjadog.Settings.Validation` namespace:
-
-```csharp
-using Ninjadog.Settings.Validation;
-
-var json = File.ReadAllText("ninjadog.json");
-var result = NinjadogConfigValidator.Validate(json);
-
-if (!result.IsValid)
-{
-    foreach (var error in result.Errors)
-    {
-        Console.Error.WriteLine($"{error.Code}  {error.Path}  {error.Message}");
-    }
-}
-
-foreach (var warning in result.Warnings)
-{
-    Console.WriteLine($"Warning: {warning.Code}  {warning.Path}  {warning.Message}");
-}
-```
-
-The `SchemaValidationResult` record provides:
-
-| Property | Type | Description |
-|---|---|---|
-| `IsValid` | `bool` | `true` if no errors were found (warnings are allowed) |
-| `Diagnostics` | `IReadOnlyList<ValidationDiagnostic>` | All diagnostics (errors, warnings, info) |
-| `Errors` | `IReadOnlyList<ValidationDiagnostic>` | Only error-severity diagnostics |
-| `Warnings` | `IReadOnlyList<ValidationDiagnostic>` | Only warning-severity diagnostics |
-
-Each `ValidationDiagnostic` contains:
-
-| Field | Type | Description |
-|---|---|---|
-| `Code` | `string` | Diagnostic code (e.g., `NINJ001`, `SCHEMA`) |
-| `Message` | `string` | Human-readable description |
-| `Severity` | `ValidationSeverity` | `Error`, `Warning`, or `Info` |
-| `Path` | `string` | JSON path where the issue was found (e.g., `$.entities.Order.properties`) |
-
----
-
-## Next Steps
-
-- [Getting Started](/Ninjadog/getting-started) -- Build your first API
-- [Architecture](/Ninjadog/architecture) -- Understand the design decisions and tech stack
-- [CLI Reference](/Ninjadog/cli) -- Scaffold projects with the CLI tool
+Each diagnostic has a `code`, a `message`, a `severity` and a `path`. The [exit codes](/Ninjadog/cli#exit-codes) are the same with and without `--json`.
