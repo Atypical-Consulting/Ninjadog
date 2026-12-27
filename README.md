@@ -6,11 +6,12 @@
 
 # Ninjadog
 
-> **One config. Full REST API. Zero boilerplate.**
+> **Your LLM writes 20 lines of JSON. Ninjadog writes the CRUD Web API, and always the same one.**
 
 <!-- Badges: Row 1 — Identity -->
 [![Atypical-Consulting - ninjadog](https://img.shields.io/static/v1?label=Atypical-Consulting&message=ninjadog&color=blue&logo=github)](https://github.com/Atypical-Consulting/ninjadog)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-purple?logo=dotnet)](https://dotnet.microsoft.com/)
+[![NuGet](https://img.shields.io/nuget/v/Ninjadog?logo=nuget)](https://www.nuget.org/packages/Ninjadog)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-purple?logo=dotnet)](https://dotnet.microsoft.com/)
 [![stars - ninjadog](https://img.shields.io/github/stars/Atypical-Consulting/ninjadog?style=social)](https://github.com/Atypical-Consulting/ninjadog)
 [![forks - ninjadog](https://img.shields.io/github/forks/Atypical-Consulting/ninjadog?style=social)](https://github.com/Atypical-Consulting/ninjadog)
 
@@ -23,493 +24,214 @@
 
 ---
 
-## Quick Start
-
-```bash
-dotnet tool install -g Ninjadog
-mkdir MyApi && cd MyApi
-ninjadog init
-```
-
-Edit `ninjadog.json` to define your entities:
-
-```json
-{
-  "config": {
-    "name": "MyApi",
-    "version": "1.0.0",
-    "description": "My API",
-    "rootNamespace": "MyApi",
-    "outputPath": "src/applications/MyApi",
-    "saveGeneratedFiles": true
-  },
-  "entities": {
-    "Product": {
-      "properties": {
-        "Id": { "type": "Guid", "isKey": true },
-        "Name": { "type": "string" },
-        "Price": { "type": "decimal" }
-      }
-    }
-  }
-}
-```
-
-```bash
-ninjadog build
-cd src/applications/MyApi
-dotnet run
-```
-
-That's it. You now have a full CRUD API with endpoints, DTOs, validation, repositories, services, mappers, and OpenAPI docs — all generated from a single JSON config.
-
----
+A language model can write a CRUD API by hand, but each run gives a different one, and you have to review all of it. Ninjadog splits the work. The model, or you, describes the data in `ninjadog.json`. A .NET tool with no model inside turns that file into a complete Web API with its tests. You review the JSON.
 
 ## Table of Contents
 
-- [The Problem](#the-problem)
-- [Why Ninjadog?](#why-ninjadog)
+- [Quick Start](#quick-start)
+- [Use It from an Agent](#use-it-from-an-agent)
+- [What It Guarantees](#what-it-guarantees)
 - [What Gets Generated](#what-gets-generated)
-- [Generated Output Examples](#generated-output-examples)
-- [Features](#features)
+- [Limits](#limits)
+- [Commands](#commands)
+- [Upgrading to 2.0](#upgrading-to-20)
 - [Tech Stack](#tech-stack)
-- [Getting Started](#getting-started)
-- [Usage](#usage)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Generators](#generators)
-- [CLI](#cli)
+- [Documentation](#documentation)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
 
-## The Problem
+## Quick Start
 
-Writing boilerplate C# code for REST APIs is repetitive and error-prone — DTOs, mappers, validators, repositories, endpoints, API clients. Developers waste hours on mechanical plumbing code that follows predictable patterns, and every layer must stay in sync whenever the domain model changes.
-
-## Why Ninjadog?
-
-| | Without Ninjadog | With Ninjadog |
-|---|---|---|
-| **Code you write** | ~500+ lines per entity | ~10 lines of JSON per entity |
-| **Files to maintain** | 20+ per entity | 1 config file |
-| **Layers in sync** | Manual | Automatic |
-| **Runtime cost** | Depends on approach | Zero (compile-time) |
-| **Reflection** | Often required | None |
-| **Time to full CRUD** | Hours | Seconds |
-
-Ninjadog uses **template-based code generation** via its CLI to produce your entire API stack before you build. No runtime reflection, no files to keep in sync. Change your config, regenerate, done.
-
-## What Gets Generated
-
-For **each** entity defined in `ninjadog.json`, the generator produces:
-
-| Category | Generated Files | Description |
-|---|---|---|
-| **Endpoints** | 5 | Create, GetAll (paginated), GetOne, Update, Delete |
-| **Contracts** | 7 | DTOs, request objects, response objects |
-| **Data Layer** | 4 | Repository + interface, service + interface |
-| **Mapping** | 4 | Domain-to-DTO, DTO-to-Domain, Domain-to-Contract, Contract-to-Domain |
-| **Validation** | 2 | Create + Update request validators |
-| **OpenAPI** | 5 | Summaries for each endpoint |
-| **Database** | 2 | Initializer + connection factory |
-| **Clients** | 2 | C# and TypeScript API clients |
-| **Total** | **~30 files** | **From a single annotated class** |
-
-### Generated HTTP Endpoints
-
-```
-POST   /products              Create a new product
-GET    /products              List all products (paginated: ?page=1&pageSize=10)
-GET    /products/{id:guid}    Get a single product
-PUT    /products/{id:guid}    Update a product
-DELETE /products/{id:guid}    Delete a product
-```
-
-Route constraints are dynamic — `:guid`, `:int`, or untyped — based on your entity's key type.
-
-## Generated Output Examples
-
-All examples below are **real generated code** from Ninjadog's verified snapshot tests.
-
-<details>
-<summary><strong>Endpoint — GetAll with pagination</strong></summary>
-
-```csharp
-public partial class GetAllTodoItemsEndpoint(ITodoItemService todoItemService)
-    : EndpointWithoutRequest<GetAllTodoItemsResponse>
-{
-    public override void Configure()
-    {
-        Get("/todo-items");
-        AllowAnonymous();
-    }
-
-    public override async Task HandleAsync(CancellationToken ct)
-    {
-        var page = int.TryParse(HttpContext.Request.Query["page"], out var p) && p > 0 ? p : 1;
-        var pageSize = int.TryParse(HttpContext.Request.Query["pageSize"], out var ps) && ps > 0 ? ps : 10;
-
-        var (todoItems, totalCount) = await todoItemService.GetAllAsync(page, pageSize);
-        var todoItemsResponse = todoItems.ToTodoItemsResponse(page, pageSize, totalCount);
-        await SendOkAsync(todoItemsResponse, ct);
-    }
-}
-```
-</details>
-
-<details>
-<summary><strong>Endpoint — GetOne with route constraint</strong></summary>
-
-```csharp
-public partial class GetTodoItemEndpoint(ITodoItemService todoItemService)
-    : Endpoint<GetTodoItemRequest, TodoItemResponse>
-{
-    public override void Configure()
-    {
-        Get("/todo-items/{id:guid}");
-        AllowAnonymous();
-    }
-
-    public override async Task HandleAsync(GetTodoItemRequest req, CancellationToken ct)
-    {
-        var todoItem = await todoItemService.GetAsync(req.Id);
-
-        if (todoItem is null)
-        {
-            await SendNotFoundAsync(ct);
-            return;
-        }
-
-        var todoItemResponse = todoItem.ToTodoItemResponse();
-        await SendOkAsync(todoItemResponse, ct);
-    }
-}
-```
-</details>
-
-<details>
-<summary><strong>Validator — type-aware (skips value types)</strong></summary>
-
-```csharp
-public partial class CreateTodoItemRequestValidator : Validator<CreateTodoItemRequest>
-{
-    public CreateTodoItemRequestValidator()
-    {
-        RuleFor(x => x.Title)
-            .NotEmpty()
-            .WithMessage("Title is required!");
-
-        RuleFor(x => x.Description)
-            .NotEmpty()
-            .WithMessage("Description is required!");
-
-        RuleFor(x => x.DueDate)
-            .NotEmpty()
-            .WithMessage("DueDate is required!");
-
-        // IsCompleted (bool), Priority (int), Cost (decimal) — skipped, value types always have defaults
-    }
-}
-```
-</details>
-
-<details>
-<summary><strong>Database — SQLite schema with type-aware columns</strong></summary>
-
-```csharp
-public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
-{
-    public async Task InitializeAsync()
-    {
-        using var connection = await connectionFactory.CreateConnectionAsync();
-
-        await connection.ExecuteAsync(@"CREATE TABLE IF NOT EXISTS TodoItems (
-            Id CHAR(36) PRIMARY KEY,
-            Title TEXT NOT NULL,
-            Description TEXT NOT NULL,
-            IsCompleted INTEGER NOT NULL,
-            DueDate TEXT NOT NULL,
-            Priority INTEGER NOT NULL,
-            Cost REAL NOT NULL)");
-    }
-}
-```
-</details>
-
-## Features
-
-- **Full CRUD generation** — Create, Read All (paginated), Read One, Update, Delete
-- **API clients** — C# client via `/cs-client`, TypeScript client via `/ts-client`
-- **Type-aware validation** — Value types (`int`, `bool`, `decimal`) skip `.NotEmpty()` rules automatically
-- **Dynamic entity keys** — Supports `Guid`, `int`, `string` keys with any property name (not hardcoded to `Id`)
-- **Type-aware database schema** — SQLite columns map correctly (`INTEGER`, `REAL`, `TEXT`, `CHAR(36)`)
-- **Dynamic route constraints** — Routes use `:guid`, `:int`, etc. based on key type
-- **Pagination** — `?page=1&pageSize=10` with `TotalCount` metadata in responses
-- **OpenAPI summaries** — Each endpoint gets Swagger documentation
-- **Database initializer** — Schema creation and connection factory generation
-- **CLI tooling** — Project scaffolding and code generation commands
-- **Extensively tested** — 197 tests across 22 test files cover template output, settings, validation, and CLI
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Runtime | .NET 10, C# 13 |
-| Code Generation | Template-based Code Generation |
-| API Framework | FastEndpoints |
-| Database | SQLite + Dapper |
-| Validation | FluentValidation |
-| OpenAPI | FastEndpoints.Swagger |
-| Client Generation | FastEndpoints.ClientGen |
-| Architecture | Domain-Driven Design (DDD) |
-| CLI | Spectre.Console |
-
-## Getting Started
-
-### Prerequisites
-
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
-
-### Installation
-
-**Option 1 — Global CLI tool** *(recommended)*
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). It also builds and runs the generated app, which targets .NET 10.
 
 ```bash
 dotnet tool install -g Ninjadog
+mkdir Bookshop && cd Bookshop
 ```
 
-**Option 2 — From Source**
-
-```bash
-git clone https://github.com/Atypical-Consulting/ninjadog.git
-cd ninjadog
-dotnet build
-```
-
-## Usage
-
-### Basic Example
-
-1. Initialize a new project:
-
-```bash
-mkdir MyApi && cd MyApi
-ninjadog init
-```
-
-2. Edit `ninjadog.json` to define your entities:
+Create `ninjadog.json`:
 
 ```json
 {
   "config": {
-    "name": "MyApi",
+    "name": "Bookshop",
     "version": "1.0.0",
-    "description": "My API",
-    "rootNamespace": "MyApi",
-    "outputPath": "src/applications/MyApi",
-    "saveGeneratedFiles": true
+    "description": "Books and their authors",
+    "rootNamespace": "Bookshop"
   },
   "entities": {
-    "Product": {
+    "Author": {
       "properties": {
         "Id": { "type": "Guid", "isKey": true },
-        "Name": { "type": "string" },
-        "Price": { "type": "decimal" }
+        "Name": { "type": "string", "required": true, "maxLength": 100 }
+      },
+      "relationships": {
+        "Books": { "relatedEntity": "Book", "relationshipType": "OneToMany" }
+      }
+    },
+    "Book": {
+      "properties": {
+        "Id": { "type": "int", "isKey": true },
+        "Title": { "type": "string", "required": true },
+        "Price": { "type": "decimal", "min": 0 },
+        "AuthorId": { "type": "Guid", "required": true }
       }
     }
   }
 }
 ```
 
-3. Generate and run — all REST endpoints, contracts, repositories, services, mappers, and validators are produced automatically:
+Generate the project, run its tests, start it:
 
 ```bash
 ninjadog build
-cd src/applications/MyApi
-dotnet run
+dotnet test
+dotnet run --project src/Bookshop.CrudWebAPI
 ```
 
-Your API is now live with full CRUD endpoints for `Product`.
+From another terminal:
 
-### Multiple Entities
+```bash
+curl -X POST http://localhost:5084/authors -H "Content-Type: application/json" -d '{"name":"Ursula K. Le Guin"}'
+curl http://localhost:5084/authors
+```
 
-Each entity gets its own isolated set of generated files. Add as many entities as you need in `ninjadog.json`:
+Swagger UI is at <http://localhost:5084/swagger>. The data is in a SQLite file.
+
+## Use It from an Agent
+
+Ninjadog has an MCP server (`ninjadog mcp`) and a skill that teaches an agent the loop: read the schema, write the JSON, validate, build, run the tests. Install the tool first: `dotnet tool install -g Ninjadog`. The MCP server and the skill need version 2.0.
+
+**Claude Code, skill and MCP server together:**
+
+```bash
+claude plugin marketplace add Atypical-Consulting/Ninjadog
+claude plugin install ninjadog@ninjadog
+```
+
+**Claude Code, MCP server only:**
+
+```bash
+claude mcp add ninjadog -- ninjadog mcp
+```
+
+**Any other MCP client:**
 
 ```json
 {
-  "entities": {
-    "Movie": {
-      "properties": {
-        "Id": { "type": "Guid", "isKey": true },
-        "Title": { "type": "string" },
-        "Year": { "type": "int" }
-      }
-    },
-    "Order": {
-      "properties": {
-        "OrderId": { "type": "int", "isKey": true },
-        "CustomerName": { "type": "string" },
-        "Total": { "type": "decimal" }
-      }
+  "mcpServers": {
+    "ninjadog": {
+      "command": "ninjadog",
+      "args": ["mcp"]
     }
   }
 }
 ```
 
-## Architecture
+An agent without MCP can use the command line: `ninjadog validate --json` and `ninjadog build --json` print one JSON report. See [Agents and MCP](docs/agents.md).
 
-```
-┌───────────────────────────────────────────────┐
-│            ninjadog.json                       │
-│         Entity Definitions                    │
-└──────────────────┬────────────────────────────┘
-                   │
-                   ▼
-┌───────────────────────────────────────────────┐
-│            Ninjadog CLI                       │
-│       Template-based Code Generation          │
-└──────────────────┬────────────────────────────┘
-                   │
-     ┌─────────────┼─────────────┐
-     ▼             ▼             ▼
-┌──────────┐ ┌──────────┐ ┌──────────┐
-│Contracts │ │   Data   │ │ Clients  │
-│ Requests │ │   DTOs   │ │  C# /TS  │
-│Responses │ │  Mappers │ │          │
-└──────────┘ └──────────┘ └──────────┘
-     │             │             │
-     ▼             ▼             ▼
-┌──────────┐ ┌──────────┐ ┌──────────┐
-│Endpoints │ │  Repos   │ │Validators│
-│  CRUD    │ │ Services │ │ OpenAPI  │
-└──────────┘ └──────────┘ └──────────┘
-                   │
-                   ▼
-┌───────────────────────────────────────────────┐
-│        Generated .NET Project                 │
-│      Full REST API — Zero Boilerplate         │
-└───────────────────────────────────────────────┘
-```
+## What It Guarantees
 
-### Project Structure
-
-```
-ninjadog/
-├── src/
-│   ├── library/                             # Core generator libraries
-│   │   ├── Ninjadog.Engine/                 # Main code generation engine
-│   │   ├── Ninjadog.Engine.Core/            # Core generator abstractions
-│   │   ├── Ninjadog.Engine.Infrastructure/  # Infrastructure utilities
-│   │   ├── Ninjadog.Helpers/                # Shared helper functions
-│   │   ├── Ninjadog.Settings/               # Generator configuration
-│   │   └── Ninjadog.Settings.Extensions/    # Settings extension methods
-│   ├── tools/
-│   │   └── Ninjadog.CLI/                    # Command-line interface
-│   ├── templates/
-│   │   └── Ninjadog.Templates.CrudWebApi/   # CRUD Web API template
-│   └── tests/
-│       └── Ninjadog.Tests/                  # Snapshot + unit tests
-├── docs/                                    # Documentation (Jekyll site)
-├── Ninjadog.sln                             # Solution file
-└── global.json                              # .NET SDK version config
-```
-
-## Generators
-
-Ninjadog includes **30 generators** organized into 11 categories. Each generator produces either a single shared file or a per-entity file.
-
-| Category | Generators | Scope |
+| Guarantee | What it means | What it does not mean |
 |---|---|---|
-| **Core** | NinjadogGenerator | Single file |
-| **Contracts — Data** | DtoGenerator | Per entity |
-| **Contracts — Requests** | Create, Delete, Get, Update | Per entity |
-| **Contracts — Responses** | GetAllResponse, Response | Per entity |
-| **Database** | DatabaseInitializer, DbConnectionFactory | Single file |
-| **Endpoints** | Create, Delete, GetAll, Get, Update | Per entity |
-| **Mapping** | ApiContract-to-Domain, Domain-to-ApiContract, Domain-to-Dto, Dto-to-Domain | Single file |
-| **Repositories** | Repository, RepositoryInterface | Per entity |
-| **Services** | Service, ServiceInterface | Per entity |
-| **Summaries** | Create, Delete, GetAll, Get, Update | Per entity |
-| **Validation** | CreateRequestValidator, UpdateRequestValidator | Per entity |
+| **Same input, same files** | The same tool version and the same `ninjadog.json` give the same bytes. No date, no random value, no model. | Another version of Ninjadog may generate other code. Pin the version if you need the same files. |
+| **Your edits are not lost** | `ninjadog.lock.json` records the hash of each generated file. If you edited one, the build stops, writes nothing and exits with 3. | `--force` overwrites your edits. Without the lock file, Ninjadog treats every file that differs as yours. |
+| **Your files are not touched** | Ninjadog changes and deletes only files that it generated. | A new file of yours at a path that Ninjadog needs is a conflict, not a merge. |
+| **Exit codes tell the truth** | 0 done, 1 invalid or failed, 2 no config file, 3 conflict or drift. | Exit code 0 means the files are written. `dotnet build` and `dotnet test` say whether your whole project works. |
 
-Full documentation for each generator is available in [`docs/generators/`](./docs/generators/).
+In CI, `ninjadog build --check` writes nothing and exits with 3 when the committed code does not match `ninjadog.json`.
 
-## CLI
+## What Gets Generated
 
-Install the CLI as a global dotnet tool:
+The quick start above gives two projects and a solution:
 
-```bash
-dotnet tool install -g Ninjadog
-```
+- **A Web API** with, for each entity, `POST`, `GET` one, `GET` list, `PUT` and `DELETE`. Lists have paging, sorting and filters. A `OneToMany` relationship adds a nested route such as `/authors/{id}/books`.
+- **The layers behind it**: requests and responses, validators, services, repositories, SQL to create the tables.
+- **Integration tests** that call the real API over HTTP, each on its own database.
+- **The rest**: Swagger UI, health checks, `Dockerfile`, `docker-compose.yml`, `.http` file.
 
-Available commands:
+Options in `ninjadog.json` add JWT authentication, rate limiting, API versioning, CORS, soft delete, audit columns, enums, seed data and Native AOT. The database is SQLite, PostgreSQL or SQL Server.
 
-```bash
-ninjadog init              # Initialize a new Ninjadog project
-ninjadog build             # Build and run the generator engine
-ninjadog validate          # Validate a ninjadog.json configuration file
-ninjadog add-entity        # Add a new entity to an existing configuration
-ninjadog ui                # Launch the web UI configuration builder
-```
+The full HTTP contract is in [The Generated API](docs/generated-api.md).
+
+**Your own code** goes in new files next to the generated ones. Most generated types are `partial`, and a new endpoint class is found without registration. See [Add your own code](docs/generated-api.md#add-your-own-code).
+
+## Limits
+
+- There is one template: a CRUD Web API with FastEndpoints and Dapper. If your API is mostly business rules, Ninjadog gives you little.
+- Generated apps target .NET 10. The tool needs .NET 11.
+- Relationships are `OneToMany` and `OneToOne`, through a foreign key that you declare. `ManyToMany` generates nothing: declare the join entity yourself.
+- With JWT, reads stay public and any logged-in user can write. There is no per-role access.
+- `ninjadog build` does not migrate a database that exists. `ninjadog evolve` writes the SQL, and you run it.
+- `ninjadog ui`, the web editor for `ninjadog.json`, is frozen: it still works, but it gets no new features.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `ninjadog init` | Create a starter `ninjadog.json` and its JSON schema |
+| `ninjadog validate` | Check `ninjadog.json` |
+| `ninjadog build` | Generate the code |
+| `ninjadog add-entity <Name>` | Add an entity with an `Id` |
+| `ninjadog evolve` | Write the SQL for a schema change |
+| `ninjadog update` | Refresh `ninjadog.schema.json` |
+| `ninjadog mcp` | Start the MCP server |
+| `ninjadog ui` | Open the web editor (frozen) |
+| `ninjadog docs` | Open the documentation |
+
+Options and exit codes are in the [CLI reference](docs/cli.md).
+
+## Upgrading to 2.0
+
+Version 2.0 needs .NET 11, and it changes the generated code and API. A project made with 1.x has no lock file, so its first `ninjadog build` reports conflicts and writes nothing. Read [Upgrading to 2.0](docs/upgrading.md) before you run `--force`.
+
+## Tech Stack
+
+| Part | Technology |
+|---|---|
+| Tool | .NET 11, Spectre.Console, the MCP C# SDK, JsonSchema.Net |
+| Generated API | .NET 10, FastEndpoints, FluentValidation, Dapper, Serilog |
+| Generated tests | xUnit, `WebApplicationFactory` |
+| Databases | SQLite, PostgreSQL, SQL Server |
+| Tests of the tool | xUnit, Verify, Shouldly, Playwright |
+
+## Documentation
+
+- [Getting Started](docs/getting-started.md)
+- [Agents and MCP](docs/agents.md)
+- [Configuration](docs/configuration.md)
+- [Validation](docs/validation.md)
+- [CLI](docs/cli.md)
+- [The Generated API](docs/generated-api.md)
+- [Upgrading to 2.0](docs/upgrading.md)
+- [Architecture](docs/architecture.md)
 
 ## Roadmap
 
-- [x] Solution that compiles
-- [x] Branding — Name
-- [x] Type-aware code generation
-- [x] Dynamic entity key support
-- [x] Pagination support
-- [x] CLI build command
-- [x] Template snapshot tests
-- [x] CI/CD pipeline
-- [ ] Branding — Logo
-- [ ] Branding — Tagline
-- [ ] Benefits of the solution
-- [ ] Target audience definition
-- [ ] Write documentation
-- [ ] A client demo
-- [x] NuGet package publishing
+- [x] Deterministic output and a lock file
+- [x] MCP server, skill and Claude Code plugin
+- [x] PostgreSQL and SQL Server
+- [ ] Per-role access on endpoints
+- [ ] `ManyToMany` relationships
 
-> Want to contribute? Pick any roadmap item and open a PR!
+The [issues](https://github.com/Atypical-Consulting/ninjadog/issues) have the rest.
 
 ## Contributing
 
-Contributions are welcome! Here's how to get started:
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Run the tests to make sure everything works:
-   ```bash
-   dotnet test
-   ```
-4. Commit using [conventional commits](https://www.conventionalcommits.org/) (`git commit -m 'feat: add amazing feature'`)
-5. Push to the branch (`git push origin feature/amazing-feature`)
-6. Open a Pull Request
-
-### Development Setup
+Contributions are welcome. Open a pull request against `dev`, with [Conventional Commits](https://www.conventionalcommits.org/).
 
 ```bash
 git clone https://github.com/Atypical-Consulting/ninjadog.git
 cd ninjadog
-dotnet build
-dotnet test
+dotnet run build.cs -- test
 ```
 
-### Where to Look
-
-- **Generator templates** — `src/templates/Ninjadog.Templates.CrudWebApi/`
-- **Snapshot tests** — `src/tests/Ninjadog.Tests/Templates/`
-- **CLI commands** — `src/tools/Ninjadog.CLI/`
-- **Generator docs** — `docs/generators/`
+See [Contributing](docs/contributing.md) for where things are and how the snapshot tests work.
 
 ## License
 
-This project is licensed under the Apache License 2.0 — see the [LICENSE](LICENSE) file for details.
-
----
-
-Built with care by [Atypical Consulting](https://atypical.garry-ai.cloud) — opinionated, production-grade open source.
+Apache License 2.0. See [LICENSE](LICENSE).
 
 [![Contributors](https://contrib.rocks/image?repo=Atypical-Consulting/ninjadog)](https://github.com/Atypical-Consulting/ninjadog/graphs/contributors)
 
