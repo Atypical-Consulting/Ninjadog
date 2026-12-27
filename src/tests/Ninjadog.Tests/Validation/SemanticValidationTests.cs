@@ -584,6 +584,19 @@ public class SemanticValidationTests
         Assert.Contains(SemanticValidator.Validate(settings).Errors, d => d.Code == "NINJ005");
     }
 
+    [Theory]
+    [InlineData("Task", false)]
+    [InlineData("Program", false)]
+    [InlineData("Test", false)] // first segment of the root namespace
+    [InlineData("TaskItem", true)]
+    [InlineData("Event", true)]
+    public void NINJ015_EntityNamedLikeSomethingTheGeneratedCodeUses_IsAnError(string name, bool valid)
+    {
+        var settings = CreateSettings(new() { [name] = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true) }) });
+
+        Assert.Equal(valid, SemanticValidator.Validate(settings).Errors.All(d => d.Code != "NINJ015"));
+    }
+
     private static NinjadogLoadedSettings CreateSettings(
         Dictionary<string, NinjadogEntity>? entities = null,
         Dictionary<string, List<string>>? enums = null)

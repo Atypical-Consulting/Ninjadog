@@ -1,10 +1,11 @@
 using System.Text.RegularExpressions;
+using Ninjadog.Helpers;
 
 namespace Ninjadog.Settings.Validation;
 
 /// <summary>
 /// Validates parsed <see cref="NinjadogSettings"/> for semantic correctness.
-/// Implements checks NINJ001 through NINJ014.
+/// Implements checks NINJ001 through NINJ015.
 /// </summary>
 public static partial class SemanticValidator
 {
@@ -29,15 +30,46 @@ public static partial class SemanticValidator
         "int", "Int32", "long", "Int64", "float", "Single", "double", "Double", "decimal", "Decimal"
     ];
 
-    private static readonly HashSet<string> _keywords =
+    /// <summary>
+    /// Names an entity or enum cannot have, because the generated code uses them unqualified: the non-generic types of the
+    /// namespaces imported by ImplicitUsings (two words at most), generated namespaces and local variables.
+    /// </summary>
+    private static readonly HashSet<string> _reservedTypeNames =
     [
-        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const",
-        "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern",
-        "false", "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit", "in", "int", "interface",
-        "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out", "override",
-        "params", "private", "protected", "public", "readonly", "ref", "return", "sbyte", "sealed", "short",
-        "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw", "true", "try", "typeof",
-        "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void", "volatile", "while"
+        "Action", "Activator", "ActivatorUtilities", "ApartmentState", "AppContext", "AppDomain", "ApplicationId",
+        "ArgIterator", "Array", "AsyncCallback", "AsyncEnumerable", "Attribute", "AttributeTargets",
+        "BackgroundService", "Barrier", "BinaryReader", "BinaryWriter", "BindingAddress", "BitConverter", "Boolean",
+        "Buffer", "BufferedStream", "Byte", "CancellationToken", "Char", "CharEnumerator", "CompressedStack",
+        "ConfigurationBinder", "ConfigurationManager", "ConfigurationPath", "ConfigurationProvider",
+        "ConfigurationRoot", "ConfigurationSection", "Connection", "ConnectionInfo", "Console", "ConsoleColor",
+        "ConsoleKey", "ConsoleModifiers", "ContextCallback", "Contracts", "Convert", "CountdownEvent", "Ct", "Database",
+        "DateOnly", "DateTime", "Decimal", "Delegate", "DelegateStartup", "Directory", "DirectoryInfo", "Domain",
+        "Double", "DriveInfo", "DriveType", "Endpoint", "Endpoints", "Enum", "Enumerable", "EnumerableExecutor",
+        "EnumerableQuery", "Environment", "EnvironmentName", "Environments", "Error", "EventArgs", "EventId",
+        "Exception", "ExecutionContext", "File", "FileAccess", "FileAttributes", "FileInfo", "FileMode", "FileShare",
+        "FileStream", "Filter", "FormCollection", "FormFile", "FormattableString", "FragmentString", "GC", "Guid",
+        "Half", "HandleInheritability", "HashCode", "HeaderDictionary", "Host", "HostDefaults", "HostString", "Http",
+        "HttpClient", "HttpContent", "HttpContext", "HttpMethod", "HttpMethods", "HttpProtocol", "HttpRequest",
+        "HttpResponse", "Index", "Int128", "Int16", "Int32", "Int64", "IntPtr", "Interlocked", "KeyedService",
+        "LazyInitializer", "LinkGenerator", "LinkParser", "LoaderOptimization", "Lock", "LockCookie", "LogLevel",
+        "LoggerFactory", "LoggerMessage", "Mapping", "MatchCasing", "MatchType", "MatcherPolicy", "Math", "MathF",
+        "MemoryStream", "Message", "Microsoft", "Middleware", "MiddlewareFactory", "MidpointRounding", "ModuleHandle",
+        "Monitor", "MulticastDelegate", "MultipartContent", "Mutex", "MutexAcl", "NativeOverlapped", "NotifyFilters",
+        "Nullable", "Object", "ObjectFactory", "OperatingSystem", "Overlapped", "Parallel", "ParallelEnumerable",
+        "ParallelQuery", "Path", "PathString", "PeriodicTimer", "Program", "QueryCollection", "QueryString",
+        "Queryable", "Random", "RandomAccess", "Range", "Repositories", "Req", "RequestDelegate", "Result", "Results",
+        "Route", "RouteBase", "RouteCollection", "RouteContext", "RouteData", "RouteDirection", "RouteEndpoint",
+        "RouterMiddleware", "RoutingFeature", "SByte", "SearchOption", "SeekOrigin", "Semaphore", "SemaphoreAcl",
+        "SemaphoreSlim", "SequencePosition", "ServiceCollection", "ServiceDescriptor", "ServiceLifetime",
+        "ServiceProvider", "Services", "Single", "SpinLock", "SpinWait", "StartupBase", "StatusCodes", "Stream",
+        "StreamContent", "StreamReader", "StreamWriter", "String", "StringComparer", "StringComparison",
+        "StringContent", "StringReader", "StringWriter", "Summaries", "SynchronizationContext", "System", "Task",
+        "TaskFactory", "TaskScheduler", "TaskStatus", "TextReader", "TextWriter", "Thread", "ThreadPool",
+        "ThreadPriority", "ThreadStart", "ThreadState", "TimeOnly", "TimeProvider", "TimeSpan", "TimeZone", "Timeout",
+        "Timer", "TimerCallback", "Tuple", "Type", "TypeCode", "TypedReference", "TypedResults", "UInt128", "UInt16",
+        "UInt32", "UInt64", "Uri", "UriComponents", "UriFormat", "UriKind", "UriParser", "UriPartial", "Validation",
+        "ValueTask", "ValueTuple", "ValueType", "Version", "Void", "Volatile", "WaitCallback", "WaitHandle",
+        "WeakReference", "WebApplication"
     ];
 
     /// <summary>
@@ -65,6 +97,12 @@ public static partial class SemanticValidator
             CheckNinj010SeedDataKeyUniqueness(diagnostics, entityName, entity);
             CheckNinj013MemberCollisions(diagnostics, entityName, entity, settings.Config);
             CheckNinj014Constraints(diagnostics, entityName, entity);
+            CheckNinj015ReservedTypeName(diagnostics, entityName, $"$.entities.{entityName}", settings.Config);
+        }
+
+        foreach (var enumName in settings.Enums?.Keys.ToList() ?? [])
+        {
+            CheckNinj015ReservedTypeName(diagnostics, enumName, $"$.enums.{enumName}", settings.Config);
         }
 
         CheckNinj009EnumUniqueness(diagnostics, settings);
@@ -371,7 +409,7 @@ public static partial class SemanticValidator
                     ValidationSeverity.Error,
                     path));
             }
-            else if (_keywords.Contains(name))
+            else if (CSharpKeywords.Contains(name))
             {
                 diagnostics.Add(new ValidationDiagnostic(
                     "NINJ011",
@@ -448,6 +486,24 @@ public static partial class SemanticValidator
                     ValidationSeverity.Error,
                     $"$.entities.{entityName}.properties.{propertyName}"));
             }
+        }
+    }
+
+    private static void CheckNinj015ReservedTypeName(
+        List<ValidationDiagnostic> diagnostics,
+        string name,
+        string path,
+        Config.NinjadogConfiguration config)
+    {
+        if (_reservedTypeNames.Contains(name)
+            || config.RootNamespace.Split('.').Contains(name)
+            || (config.Auth is not null && name is "Auth" or "Token" or "User"))
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                "NINJ015",
+                $"The name '{name}' clashes with a .NET type or a name used by the generated code. Use a more specific one, such as '{name}Item'.",
+                ValidationSeverity.Error,
+                path));
         }
     }
 

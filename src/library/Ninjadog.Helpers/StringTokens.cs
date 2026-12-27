@@ -28,10 +28,11 @@ public sealed record StringTokens(string Pascal)
         => $"/{DashedPlural}";
 
     /// <summary>
-    /// Gets the camelCase variant of the model name, commonly used for variable names.
+    /// Gets the camelCase variant of the model name, commonly used for variable names. The @ prefix keeps names such
+    /// as Event or Case from becoming keywords.
     /// </summary>
     public string VarModel
-        => Camel;
+        => CSharpKeywords.Contains(Camel) ? $"@{Camel}" : Camel;
 
     /// <summary>
     /// Gets the PascalCase name prefixed with 'existing', used for distinguishing between new and existing instances.
