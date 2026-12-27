@@ -210,5 +210,7 @@ dotnet_diagnostic.SA1101.severity = none         # house style: no `this.`
 dotnet_diagnostic.SA1309.severity = none         # house style: `_camelCase` fields
 dotnet_diagnostic.SA1413.severity = none         # no trailing comma required
 dotnet_diagnostic.SA1633.severity = none         # no file headers
+# Expression-bodied local functions are kept: the house file says nothing, and the default is to refuse them.
+csharp_style_expression_bodied_local_functions = true
 # Static readonly private fields are `_camelCase` too, as the instance ones.
 dotnet_naming_rule.static_private_fields_pascal.style = underscore_camel_case
