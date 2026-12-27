@@ -45,7 +45,7 @@ internal sealed class BuildCommand : Command<BuildCommandSettings>
         if (report.Conflicts.Count > 0)
         {
             MarkupLine($"[red]Build stopped:[/] {report.Conflicts.Count} file(s) above were not written by Ninjadog, or were edited since. Nothing was written.");
-            MarkupLine("Move your code to separate files (generated types are partial), or use [bold]--force[/] to overwrite.");
+            MarkupLine("Move your code to separate files (most generated types are partial), or use [bold]--force[/] to overwrite.");
             return;
         }
 

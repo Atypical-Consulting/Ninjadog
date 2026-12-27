@@ -14,4 +14,8 @@
     <ProjectReference Include="..\..\library\Ninjadog.Evolution\Ninjadog.Evolution.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\Samples\*.json" LinkBase="Samples" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

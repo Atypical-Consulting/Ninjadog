@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ninjadog.Settings;
 using Ninjadog.Settings.Config;
 using Ninjadog.Settings.Entities;
@@ -166,10 +167,10 @@ public static class SchemaDiffer
         var auditingChanged = previous.Auditing != current.Auditing;
         var dbProviderChanged = !string.Equals(previous.DatabaseProvider, current.DatabaseProvider, StringComparison.OrdinalIgnoreCase);
         var aotChanged = previous.Aot != current.Aot;
-        var corsChanged = !NullableRecordEqual(previous.Cors, current.Cors);
-        var authChanged = !NullableRecordEqual(previous.Auth, current.Auth);
-        var rateLimitChanged = !NullableRecordEqual(previous.RateLimit, current.RateLimit);
-        var versioningChanged = !NullableRecordEqual(previous.Versioning, current.Versioning);
+        var corsChanged = !SameJson(previous.Cors, current.Cors);
+        var authChanged = !SameJson(previous.Auth, current.Auth);
+        var rateLimitChanged = !SameJson(previous.RateLimit, current.RateLimit);
+        var versioningChanged = !SameJson(previous.Versioning, current.Versioning);
 
         return new ConfigDiff(
             softDeleteChanged,
@@ -186,20 +187,11 @@ public static class SchemaDiffer
             versioningChanged);
     }
 
-    private static bool NullableRecordEqual<T>(T? a, T? b)
+    // As JSON: the records hold arrays, which Equals compares by reference.
+    private static bool SameJson<T>(T? a, T? b)
         where T : class
     {
-        if (a is null && b is null)
-        {
-            return true;
-        }
-
-        if (a is null || b is null)
-        {
-            return false;
-        }
-
-        return a.Equals(b);
+        return JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
     }
 
     private static List<EnumDiff> CompareEnums(

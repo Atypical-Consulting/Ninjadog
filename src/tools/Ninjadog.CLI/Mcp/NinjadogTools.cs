@@ -32,8 +32,8 @@ public static class NinjadogTools
         - Property types: string, int, long, float, double, decimal, bool, Guid, DateTime, DateTimeOffset, DateOnly, TimeOnly, byte[], or a name from "enums". No lists: use a relationship.
         - Exactly one property per entity has "isKey": true. int and long keys are assigned by the database, Guid keys by the API.
         - A OneToMany relationship goes on the parent, and the child needs a "{Parent}Id" property of the type of the parent's key.
-        - minLength, maxLength and pattern are for strings; min and max are integers, for numbers.
-        - Entity names are singular PascalCase; the names of common .NET types (Task, File, Message...) may be refused.
+        - minLength, maxLength and pattern are for strings; min and max are for numbers.
+        - Entity names are singular PascalCase.
         - outputPath and .csv seed files stay inside the project directory.
         """;
 

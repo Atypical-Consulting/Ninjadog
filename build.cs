@@ -51,6 +51,60 @@ internal sealed partial class NinjadogBuild(string[] args) : IsotopeBuild(args)
         DotNet.Test(E2eTests, Configuration, noBuild: true),
     ];
 
+    // What a user gets: each sample is generated twice, compared, compiled, then its own tests call the API over HTTP.
+    // Outside the repository, whose Directory.Build.props would apply to the generated projects.
+    [Target, After(nameof(Compile))]
+    private async Task<Step> TestGenerated(CancellationToken ct)
+    {
+        string[] samples =
+        [
+            "src/tests/Samples/everything.json",
+            "src/templates/Ninjadog.Templates.CrudWebApi/UseCases/TodoApp/ninjadog.json",
+            "src/templates/Ninjadog.Templates.CrudWebApi/UseCases/RestaurantBooking/ninjadog.json",
+        ];
+        var work = Directory.CreateTempSubdirectory("ninjadog-");
+        try
+        {
+            var steps = await Task.WhenAll(samples.Select((sample, index) => TestSample(sample, Path.Combine(work.FullName, $"{index}"), ct)));
+            return steps.FirstOrDefault(step => step is not Ok, new Ok());
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
+
+    private async Task<Step> TestSample(string sample, string folder, CancellationToken ct)
+    {
+        var cli = Path.GetFullPath($"{Cli}/bin/{Configuration}/net11.0/Ninjadog.dll");
+        List<string> locks = [];
+        foreach (var copy in new[] { "first", "second" })
+        {
+            var output = Directory.CreateDirectory(Path.Combine(folder, copy)).FullName;
+            File.Copy(sample, Path.Combine(output, "ninjadog.json"));
+            foreach (var seed in Directory.GetFiles(Path.GetDirectoryName(sample)!, "*.csv"))
+            {
+                File.Copy(seed, Path.Combine(output, Path.GetFileName(seed)));
+            }
+
+            foreach (var args in new string[][] { ["build"], ["build", "--check"] })
+            {
+                var step = await Sh.Run("dotnet", [cli, .. args], ct, workingDirectory: output);
+                if (step is not Ok)
+                {
+                    return step;
+                }
+            }
+
+            // The lock file holds the hash of every generated file.
+            locks.Add(await File.ReadAllTextAsync(Path.Combine(output, "ninjadog.lock.json"), ct));
+        }
+
+        return locks[0] != locks[1]
+            ? new CheckFailed($"{sample} gave different files the second time")
+            : await Sh.Run("dotnet", ["test", "-c", Configuration], ct, workingDirectory: Path.Combine(folder, "first"));
+    }
+
     // Emptied first: the release pushes every package in it.
     [Target, After(nameof(Compile))]
     private Cmd Pack()
