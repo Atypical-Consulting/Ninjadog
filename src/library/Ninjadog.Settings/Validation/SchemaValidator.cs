@@ -57,7 +57,7 @@ public static class SchemaValidator
                     continue;
                 }
 
-                var path = detail.InstanceLocation.ToString();
+                var path = detail.InstanceLocation.ToString() is { Length: > 0 } location ? location : "$";
 
                 foreach (var error in detail.Errors)
                 {

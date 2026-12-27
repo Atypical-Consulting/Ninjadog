@@ -493,6 +493,97 @@ public class SemanticValidationTests
         Assert.Equal(2, result.Warnings.Count);
     }
 
+    [Theory]
+    [InlineData("In Progress")]
+    [InlineData("1st")]
+    [InlineData("class")]
+    [InlineData("A\n")]
+    [InlineData("A } class B {")]
+    [InlineData("../A")]
+    [InlineData("")]
+    public void NINJ011_BadIdentifier_IsAnErrorEverywhere(string name)
+    {
+        var id = new NinjadogEntityProperty("Guid", IsKey: true);
+        var good = CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Id"] = id }) });
+
+        NinjadogSettings[] settings =
+        [
+            good with { Config = good.Config with { Name = name } },
+            good with { Config = good.Config with { RootNamespace = $"App.{name}" } },
+            CreateSettings(new() { [name] = CreateEntity(new() { ["Id"] = id }) }),
+            CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Id"] = id, [name] = new("string") }) }),
+            CreateSettings(enums: new() { [name] = ["A"] }),
+            CreateSettings(enums: new() { ["Status"] = [name] }),
+        ];
+
+        Assert.True(SemanticValidator.Validate(good).IsValid);
+        Assert.All(settings, s => Assert.Contains(SemanticValidator.Validate(s).Errors, d => d.Code == "NINJ011"));
+    }
+
+    [Fact]
+    public void NINJ012_StringsThatEndALiteral_AreErrors()
+    {
+        const string bad = "x\"); System.Environment.Exit(1); //";
+        var config = CreateSettings().Config;
+
+        NinjadogConfiguration[] configs =
+        [
+            config with { Cors = new NinjadogCorsConfiguration([bad]) },
+            config with { Cors = new NinjadogCorsConfiguration(["https://a"], Headers: [bad]) },
+            config with { Auth = new NinjadogAuthConfiguration(Issuer: bad) },
+            config with { Auth = new NinjadogAuthConfiguration(Audience: bad) },
+            config with { Auth = new NinjadogAuthConfiguration(Roles: [bad]) },
+            config with { Versioning = new NinjadogVersioningConfiguration(Prefix: bad) },
+            config with { Description = "two\nlines" },
+        ];
+
+        Assert.All(configs, c => Assert.Contains(
+            SemanticValidator.Validate(CreateSettings() with { Config = c }).Errors, d => d.Code == "NINJ012"));
+    }
+
+    [Theory]
+    [InlineData("name", "Name")]
+    [InlineData("Item", "Other")]
+    [InlineData("isDeleted", "Other")]
+    public void NINJ013_MemberNameTakenTwice_IsAnError(string first, string second)
+    {
+        var settings = CreateSettings(new()
+        {
+            ["Item"] = CreateEntity(new() { ["Id"] = new("Guid", IsKey: true), [first] = new("string"), [second] = new("string") }),
+        });
+
+        var result = SemanticValidator.Validate(settings with { Config = settings.Config with { SoftDelete = true } });
+
+        Assert.Single(result.Errors, d => d.Code == "NINJ013");
+    }
+
+    [Fact]
+    public void NINJ014_ConstraintThatDoesNotFitTheType_IsAnError()
+    {
+        NinjadogEntityProperty[] properties =
+        [
+            new("int", MaxLength: 3),
+            new("Guid", Pattern: "a"),
+            new("string", Min: 1),
+            new("string", Pattern: "["),
+        ];
+
+        Assert.All(properties, property => Assert.Contains(
+            SemanticValidator.Validate(CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Name"] = property }) })).Errors,
+            d => d.Code == "NINJ014"));
+    }
+
+    [Theory]
+    [InlineData("STRING")]
+    [InlineData("guid")]
+    [InlineData("List<int>; //>")]
+    public void NINJ005_TypeThatDoesNotCompile_IsAnError(string type)
+    {
+        var settings = CreateSettings(new() { ["Item"] = CreateEntity(new() { ["Name"] = new(type) }) });
+
+        Assert.Contains(SemanticValidator.Validate(settings).Errors, d => d.Code == "NINJ005");
+    }
+
     private static NinjadogLoadedSettings CreateSettings(
         Dictionary<string, NinjadogEntity>? entities = null,
         Dictionary<string, List<string>>? enums = null)

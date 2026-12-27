@@ -98,6 +98,12 @@
         "auth": {
           "$ref": "#/$defs/authConfig"
         },
+        "rateLimit": {
+          "$ref": "#/$defs/rateLimitConfig"
+        },
+        "versioning": {
+          "$ref": "#/$defs/versioningConfig"
+        },
         "softDelete": {
           "type": "boolean",
           "description": "Enable soft delete support. Flat alternative to features.softDelete.",
@@ -231,6 +237,62 @@
           "type": "boolean",
           "description": "Whether to generate a POST /api/auth/register endpoint.",
           "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "rateLimitConfig": {
+      "title": "Rate Limiting Configuration",
+      "description": "Sliding window rate limiting for the generated API.",
+      "type": "object",
+      "properties": {
+        "permitLimit": {
+          "type": "integer",
+          "description": "Maximum number of requests allowed within the time window.",
+          "default": 100,
+          "minimum": 1
+        },
+        "windowSeconds": {
+          "type": "integer",
+          "description": "Duration of the time window in seconds.",
+          "default": 60,
+          "minimum": 1
+        },
+        "segmentsPerWindow": {
+          "type": "integer",
+          "description": "Number of segments the window is divided into.",
+          "default": 6,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "versioningConfig": {
+      "title": "Versioning Configuration",
+      "description": "API versioning for the generated endpoints.",
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "description": "Where the version goes: before the route (UrlPath) or after it (HeaderBased).",
+          "enum": ["UrlPath", "HeaderBased"],
+          "default": "UrlPath"
+        },
+        "defaultVersion": {
+          "type": "integer",
+          "description": "The version assigned to all generated endpoints.",
+          "default": 1,
+          "minimum": 1
+        },
+        "prefix": {
+          "type": "string",
+          "description": "The version prefix, e.g. \"v\" produces /v1/.",
+          "default": "v"
+        },
+        "headerName": {
+          "type": "string",
+          "description": "The header name for header-based versioning.",
+          "default": "X-Api-Version"
         }
       },
       "additionalProperties": false

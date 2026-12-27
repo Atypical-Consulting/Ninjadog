@@ -23,7 +23,7 @@ internal static class NinjadogConfigParser
             Description: configElement.GetRequiredString("description"),
             RootNamespace: configElement.GetRequiredString("rootNamespace"),
             OutputPath: configElement.GetOptionalString("outputPath") ?? ".",
-            SaveGeneratedFiles: configElement.GetOptionalBoolean("saveGeneratedFiles"),
+            SaveGeneratedFiles: configElement.GetOptionalBoolean("saveGeneratedFiles", defaultValue: true),
             Cors: cors,
             SoftDelete: softDelete,
             Auditing: auditing,
@@ -44,20 +44,22 @@ internal static class NinjadogConfigParser
                 corsElement.GetOptionalStringArray("headers"));
     }
 
+    // The schema accepts each feature both under "features" and directly under "config".
     private static (bool SoftDelete, bool Auditing, bool Aot) ParseFeatures(JsonElement configElement)
     {
-        return !configElement.TryGetOptionalObject("features", out var featuresElement)
-            ? (false, false, false)
-            : (featuresElement.GetOptionalBoolean("softDelete"),
-                featuresElement.GetOptionalBoolean("auditing"),
-                featuresElement.GetOptionalBoolean("aot"));
+        _ = configElement.TryGetOptionalObject("features", out var featuresElement);
+        return (IsEnabled("softDelete"), IsEnabled("auditing"), IsEnabled("aot"));
+
+        bool IsEnabled(string feature)
+            => featuresElement.GetOptionalBoolean(feature, configElement.GetOptionalBoolean(feature));
     }
 
     private static string ParseDatabaseProvider(JsonElement configElement)
     {
-        return !configElement.TryGetOptionalObject("database", out var dbElement)
-            ? "sqlite"
-            : dbElement.GetOptionalString("provider") ?? "sqlite";
+        _ = configElement.TryGetOptionalObject("database", out var databaseElement);
+        return databaseElement.GetOptionalString("provider")
+            ?? configElement.GetOptionalString("databaseProvider")
+            ?? "sqlite";
     }
 
     private static NinjadogVersioningConfiguration? ParseVersioning(JsonElement configElement)
@@ -81,8 +83,8 @@ internal static class NinjadogConfigParser
                 Audience: authElement.GetOptionalString("audience") ?? "api",
                 TokenExpirationMinutes: authElement.GetOptionalInt32("tokenExpirationMinutes") ?? 60,
                 Roles: authElement.GetOptionalStringArray("roles"),
-                GenerateLoginEndpoint: !authElement.TryGetOptionalProperty("generateLoginEndpoint", out _) || authElement.GetOptionalBoolean("generateLoginEndpoint"),
-                GenerateRegisterEndpoint: !authElement.TryGetOptionalProperty("generateRegisterEndpoint", out _) || authElement.GetOptionalBoolean("generateRegisterEndpoint"));
+                GenerateLoginEndpoint: authElement.GetOptionalBoolean("generateLoginEndpoint", defaultValue: true),
+                GenerateRegisterEndpoint: authElement.GetOptionalBoolean("generateRegisterEndpoint", defaultValue: true));
     }
 
     private static NinjadogRateLimitConfiguration? ParseRateLimit(JsonElement configElement)

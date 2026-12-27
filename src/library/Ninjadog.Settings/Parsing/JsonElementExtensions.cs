@@ -23,12 +23,13 @@ internal static class JsonElementExtensions
                 : property.GetString();
     }
 
-    internal static bool GetOptionalBoolean(this JsonElement element, string propertyName)
+    internal static bool GetOptionalBoolean(this JsonElement element, string propertyName, bool defaultValue = false)
     {
-        return element.TryGetOptionalProperty(propertyName, out var property)
-            && (property.ValueKind is not JsonValueKind.True and not JsonValueKind.False
+        return !element.TryGetOptionalProperty(propertyName, out var property)
+            ? defaultValue
+            : property.ValueKind is not JsonValueKind.True and not JsonValueKind.False
                 ? throw new JsonException($"Expected '{propertyName}' to be a JSON boolean.")
-                : property.GetBoolean());
+                : property.GetBoolean();
     }
 
     internal static int? GetOptionalInt32(this JsonElement element, string propertyName)
