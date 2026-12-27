@@ -58,6 +58,10 @@
       }
     },
     "Table": {
+      "access": {
+        "read": "public",
+        "write": "admin"
+      },
       "properties": {
         "TableNumber": {
           "type": "int",
@@ -95,6 +99,10 @@
       }
     },
     "Menu": {
+      "access": {
+        "read": "public",
+        "write": "admin"
+      },
       "properties": {
         "MenuId": {
           "type": "Guid",
@@ -106,6 +114,10 @@
       }
     },
     "MenuItem": {
+      "access": {
+        "read": "public",
+        "write": "admin"
+      },
       "properties": {
         "MenuItemId": {
           "type": "Guid",
@@ -120,6 +132,10 @@
       }
     },
     "MenuItemIngredient": {
+      "access": {
+        "read": "public",
+        "write": "admin"
+      },
       "properties": {
         "MenuItemIngredientId": {
           "type": "Guid",
@@ -131,6 +147,10 @@
       }
     },
     "Ingredient": {
+      "access": {
+        "read": "public",
+        "write": "admin"
+      },
       "properties": {
         "IngredientId": {
           "type": "Guid",
@@ -142,6 +162,10 @@
       }
     },
     "IngredientType": {
+      "access": {
+        "read": "public",
+        "write": "admin"
+      },
       "properties": {
         "IngredientTypeCode": {
           "type": "Guid",
@@ -154,6 +178,10 @@
       "seedData": "ingredient-types.csv"
     },
     "Staff": {
+      "access": {
+        "read": "admin",
+        "write": "admin"
+      },
       "properties": {
         "StaffId": {
           "type": "Guid",
@@ -168,6 +196,10 @@
       }
     },
     "StaffRole": {
+      "access": {
+        "read": "admin",
+        "write": "admin"
+      },
       "properties": {
         "StaffRoleCode": {
           "type": "Guid",

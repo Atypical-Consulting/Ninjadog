@@ -34,15 +34,12 @@ internal sealed class EvolveCommand
 
             var currentSettings = NinjadogSettings.FromJsonString(currentJson, projectRoot);
 
-            if (!SchemaState.Exists(projectRoot))
+            if (PendingMigration.Find(projectRoot, currentSettings) is not { } migration)
             {
                 return HandleFirstRun(projectRoot, currentJson, settings.DryRun);
             }
 
-            var previousJson = SchemaState.Load(projectRoot)!;
-            var previousSettings = NinjadogSettings.FromJsonString(previousJson, projectRoot);
-
-            var diff = SchemaDiffer.Compare(previousSettings, currentSettings);
+            var (diff, operations) = migration;
 
             if (!diff.HasChanges)
             {
@@ -51,8 +48,6 @@ internal sealed class EvolveCommand
             }
 
             RenderDiff(diff);
-
-            var operations = MigrationSqlGenerator.Generate(diff, currentSettings);
 
             if (operations.Count == 0)
             {
@@ -166,6 +161,11 @@ internal sealed class EvolveCommand
             if (modified > 0)
             {
                 details.Add($"~{modified} props");
+            }
+
+            if (details.Count == 0 && entity.RelationshipChanges.Count == 0)
+            {
+                details.Add("access");
             }
 
             if (entity.RelationshipChanges.Count > 0)

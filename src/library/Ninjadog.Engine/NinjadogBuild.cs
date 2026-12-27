@@ -1,4 +1,5 @@
 using Ninjadog.Engine.Core.Models;
+using Ninjadog.Evolution;
 using Ninjadog.Settings;
 using Ninjadog.Settings.Validation;
 
@@ -43,8 +44,8 @@ public static class NinjadogBuild
                 return report;
             }
 
-            var outputDirectory = Path.GetFullPath(
-                Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath))!, settings.Config.OutputPath));
+            var root = Path.GetDirectoryName(Path.GetFullPath(configPath))!;
+            var outputDirectory = Path.GetFullPath(Path.Combine(root, settings.Config.OutputPath));
             var dryRun = check || !settings.Config.SaveGeneratedFiles;
             var files = NinjadogGenerator.Generate(settings, manifest);
             var result = ProjectWriter.Apply(files, outputDirectory, force, dryRun);
@@ -57,6 +58,10 @@ public static class NinjadogBuild
                     $"The build stopped halfway: {result.Error} Some files were written. Fix the cause and run it again.",
                     ValidationSeverity.Error,
                     "$"));
+            }
+            else if (result.Conflicts.Count == 0)
+            {
+                diagnostics = diagnostics.Concat(CheckDatabase(root, configPath, settings, dryRun));
             }
 
             return report with
@@ -76,6 +81,37 @@ public static class NinjadogBuild
                 Files = files,
             };
         });
+    }
+
+    /// <summary>
+    /// The first build saves the configuration as the one of the database. The next ones tell when the tables differ.
+    /// </summary>
+    private static IEnumerable<ValidationDiagnostic> CheckDatabase(string root, string configPath, NinjadogSettings settings, bool dryRun)
+    {
+        string message;
+        try
+        {
+            var migration = PendingMigration.Find(root, settings);
+            if (migration is null && !dryRun)
+            {
+                SchemaState.Save(root, File.ReadAllText(configPath));
+            }
+
+            if (migration is not { Operations.Count: > 0 })
+            {
+                return [];
+            }
+
+            var changes = string.Join("; ", migration.Operations.Select(operation => operation.Description));
+            message = $"The tables changed: {changes}. A build does not change a database that exists, and the API fails on the old tables. 'ninjadog evolve' writes the SQL.";
+        }
+        catch (Exception ex)
+        {
+            // The files are written: the build is done, only the comparison is not.
+            message = $"The changes of the tables are unknown, because {SchemaState.StateDirectoryName}/{SchemaState.StateFileName} cannot be used: {ex.Message}";
+        }
+
+        return [new ValidationDiagnostic("MIGRATION", message, ValidationSeverity.Warning, "$.entities")];
     }
 
     private static BuildReport Load(string configPath, bool strict, out NinjadogSettings? settings)

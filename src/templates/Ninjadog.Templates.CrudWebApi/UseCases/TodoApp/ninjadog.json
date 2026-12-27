@@ -49,6 +49,10 @@
       }
     },
     "TodoCategory": {
+      "access": {
+        "read": "users",
+        "write": "admin"
+      },
       "properties": {
         "Id": {
           "type": "Guid",

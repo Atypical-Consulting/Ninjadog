@@ -45,8 +45,7 @@ public sealed class GetAllEndpointTemplate
 
                   public override void Configure()
                   {
-                      Get("{{st.ModelEndpoint}}");
-                      AllowAnonymous();{{GenerateVersionCall(ApiVersion)}}
+                      Get("{{st.ModelEndpoint}}");{{GenerateAccessCall(entity.GetAccess(HasAuth).Read)}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync(CancellationToken ct)

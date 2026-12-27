@@ -21,7 +21,6 @@ public partial class GetTodoItemsByTodoListEndpoint(ITodoListService todoListSer
     public override void Configure()
     {
         Get("/todo-lists/{todoListId:guid}/todo-items");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -66,7 +65,6 @@ public partial class GetTodoItemsByTodoCategoryEndpoint(ITodoCategoryService tod
     public override void Configure()
     {
         Get("/todo-categories/{todoCategoryId:guid}/todo-items");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

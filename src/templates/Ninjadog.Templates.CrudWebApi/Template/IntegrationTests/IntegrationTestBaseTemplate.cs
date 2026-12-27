@@ -25,16 +25,23 @@ public sealed class IntegrationTestBaseTemplate : NinjadogTemplate
 
                """;
 
-        var roles = string.Join(", ", (auth?.Roles ?? []).Select(CSharp.Literal));
-        var authorization = auth is null
+        var roles = string.Concat((auth?.Roles ?? []).Where(role => role != "Admin").Select(role => $", {CSharp.Literal(role)}"));
+        var signInCall = auth is null ? string.Empty : $"\n        SignIn(\"test\", \"Admin\"{roles});";
+        var signIn = auth is null
             ? string.Empty
-            : $$"""
+            : """
 
 
-                       var (token, _) = _factory.Services.GetRequiredService<ITokenService>()
-                           .GenerateToken("test", "test@example.com", new string[] { {{roles}} });
-                       Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-               """;
+                  /// <summary>
+                  /// Sends the token of this user from now on. The tests start with an admin.
+                  /// </summary>
+                  protected void SignIn(string userId, params string[] roles)
+                  {
+                      var (token, _) = _factory.Services.GetRequiredService<ITokenService>()
+                          .GenerateToken(userId, $"{userId}@example.com", roles);
+                      Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                  }
+              """;
 
         var content =
             $$"""
@@ -53,10 +60,10 @@ public sealed class IntegrationTestBaseTemplate : NinjadogTemplate
 
                   protected IntegrationTestBase()
                   {
-                      Client = _factory.CreateClient();{{authorization}}
+                      Client = _factory.CreateClient();{{signInCall}}
                   }
 
-                  protected HttpClient Client { get; }
+                  protected HttpClient Client { get; }{{signIn}}
 
                   protected static string UrlOf(string baseUrl, object key)
                   {

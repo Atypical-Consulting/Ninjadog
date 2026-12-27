@@ -18,7 +18,8 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
             """
             CREATE TABLE IF NOT EXISTS [TodoLists] (
                 [Id] CHAR(36) PRIMARY KEY NOT NULL,
-                [Title] TEXT
+                [Title] TEXT,
+                [CreatedBy] TEXT
             )
             """);
 
@@ -41,6 +42,7 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
                 [DueDate] TEXT,
                 [TodoListId] CHAR(36) NOT NULL,
                 [TodoCategoryId] CHAR(36),
+                [CreatedBy] TEXT,
                 FOREIGN KEY ([TodoListId]) REFERENCES [TodoLists] ([Id]),
                 FOREIGN KEY ([TodoCategoryId]) REFERENCES [TodoCategories] ([Id])
             )

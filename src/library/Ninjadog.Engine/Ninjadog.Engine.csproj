@@ -2,6 +2,7 @@
 
 
   <ItemGroup>
+    <ProjectReference Include="..\Ninjadog.Evolution\Ninjadog.Evolution.csproj" />
     <ProjectReference Include="..\Ninjadog.Engine.Core\Ninjadog.Engine.Core.csproj" />
   </ItemGroup>
 

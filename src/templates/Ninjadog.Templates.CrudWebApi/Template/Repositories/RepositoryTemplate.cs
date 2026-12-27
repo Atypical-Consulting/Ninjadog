@@ -18,7 +18,8 @@ public sealed class RepositoryTemplate
         _sql = new SqlGenerationContext(
             ninjadogSettings.Config.SoftDelete,
             ninjadogSettings.Config.Auditing,
-            ninjadogSettings.Config.DatabaseProvider);
+            ninjadogSettings.Config.DatabaseProvider,
+            ninjadogSettings.Config.Auth is not null);
         _aot = ninjadogSettings.Config.Aot;
         return base.GenerateMany(ninjadogSettings);
     }
@@ -33,6 +34,12 @@ public sealed class RepositoryTemplate
         var entityKey = entity.Properties.GetEntityKey();
 
         var keyType = CSharp.TypeName(entityKey.Type);
+
+        var access = entity.GetAccess(_sql.HasAuth);
+        var readsOwn = access.Read == NinjadogEntityAccess.Owner;
+        var writesOwn = access.Write == NinjadogEntityAccess.Owner;
+        const string owner = "CreatedBy = currentUser.Id, IsAdmin = currentUser.IsAdmin ? 1 : 0";
+        var setOwner = access.HasOwner ? $"{st.VarModelDto}.CreatedBy = currentUser.Id;\n        " : string.Empty;
 
         var dapperAotAttribute = _aot ? "\n[DapperAot]" : string.Empty;
 
@@ -77,6 +84,25 @@ public sealed class RepositoryTemplate
             entity.Properties.FromKeys().Select(p =>
                 $"        [\"{p.PascalKey}\"] = {CSharp.Literal(_sql.Quote(p.PascalKey))}"));
 
+        var canWrite = writesOwn
+            ? $$"""
+                  private async Task<bool> CanWriteAsync({{keyType}} id)
+                  {
+                      using var connection = await connectionFactory.CreateConnectionAsync();
+
+                      return await connection.ExecuteScalarAsync<int>(
+                          {{CSharp.Literal(SqlQueryBuilder.GenerateCanWriteQuery(entity, _sql))}},
+                          new { {{entityKey.PascalKey}} = id, {{owner}} }) > 0;
+                  }
+
+
+              """
+            : string.Empty;
+
+        var addOwner = readsOwn
+            ? "\n        parameters.Add(\"CreatedBy\", currentUser.Id);\n        parameters.Add(\"IsAdmin\", currentUser.IsAdmin ? 1 : 0);"
+            : string.Empty;
+
         var content =
             $$"""
 
@@ -86,7 +112,7 @@ public sealed class RepositoryTemplate
 
               {{WriteFileScopedNamespace(ns)}}
               {{dapperAotAttribute}}
-              public partial class {{st.ClassModelRepository}}(IDbConnectionFactory connectionFactory)
+              public partial class {{st.ClassModelRepository}}(IDbConnectionFactory connectionFactory{{(access.HasOwner ? ", Auth.CurrentUser currentUser" : string.Empty)}})
                   : {{st.InterfaceModelRepository}}
               {
                   // Only these names reach the SQL text; every value is a parameter.
@@ -99,7 +125,7 @@ public sealed class RepositoryTemplate
                   {
                       using var connection = await connectionFactory.CreateConnectionAsync();
 
-                      {{createBody}}
+                      {{setOwner}}{{createBody}}
                   }
 
                   public async Task<{{st.ClassModelDto}}?> GetAsync({{keyType}} id)
@@ -108,7 +134,7 @@ public sealed class RepositoryTemplate
 
                       return await connection.QuerySingleOrDefaultAsync<{{st.ClassModelDto}}>(
                           {{CSharp.Literal(SqlQueryBuilder.GenerateSelectOneQuery(entity, _sql))}},
-                          new { {{entityKey.PascalKey}} = id });
+                          new { {{entityKey.PascalKey}} = id{{(readsOwn ? $", {owner}" : string.Empty)}} });
                   }
 
                   public async Task<IEnumerable<{{st.ClassModelDto}}>> GetAllAsync(
@@ -141,12 +167,12 @@ public sealed class RepositoryTemplate
 
                   public async Task<bool> UpdateAsync({{st.ClassModelDto}} {{st.VarModelDto}})
                   {
-                      {{updateBody}}
+                      {{(writesOwn ? GenerateGuard($"{st.VarModelDto}.{entityKey.PascalKey}") : string.Empty)}}{{updateBody}}
                   }
 
                   public async Task<bool> DeleteAsync({{keyType}} id)
                   {
-                      using var connection = await connectionFactory.CreateConnectionAsync();
+                      {{(writesOwn ? GenerateGuard("id") : string.Empty)}}using var connection = await connectionFactory.CreateConnectionAsync();
 
                       var result = await connection.ExecuteAsync(
                           {{CSharp.Literal(SqlQueryBuilder.GenerateDeleteQuery(entity, _sql))}},
@@ -155,10 +181,10 @@ public sealed class RepositoryTemplate
                       return result > 0;
                   }
 
-                  private static (string Where, DynamicParameters Parameters) BuildFilters(Dictionary<string, object>? filters)
+              {{canWrite}}    private {{(readsOwn ? string.Empty : "static ")}}(string Where, DynamicParameters Parameters) BuildFilters(Dictionary<string, object>? filters)
                   {
                       var where = string.Empty;
-                      var parameters = new DynamicParameters();
+                      var parameters = new DynamicParameters();{{addOwner}}
 
                       foreach (var (name, value) in filters ?? [])
                       {
@@ -185,5 +211,17 @@ public sealed class RepositoryTemplate
               """;
 
         return CreateNinjadogContentFile(fileName, content);
+    }
+
+    private static string GenerateGuard(string key)
+    {
+        return $$"""
+                 if (!await CanWriteAsync({{key}}))
+                         {
+                             return false;
+                         }
+
+
+                 """ + "        ";
     }
 }

@@ -23,7 +23,8 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
                 [PhoneNumber] TEXT,
                 [CellphoneNumber] TEXT,
                 [EmailAddress] TEXT,
-                [OtherCustomerDetails] TEXT
+                [OtherCustomerDetails] TEXT,
+                [CreatedBy] TEXT
             )
             """);
 
@@ -34,6 +35,7 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
                 [DateOfBooking] TEXT,
                 [NumberInParty] INTEGER,
                 [CustomerId] CHAR(36) NOT NULL,
+                [CreatedBy] TEXT,
                 FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([CustomerId])
             )
             """);
@@ -50,7 +52,8 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
             """
             CREATE TABLE IF NOT EXISTS [Orders] (
                 [OrderId] CHAR(36) PRIMARY KEY NOT NULL,
-                [OrderDateTime] TEXT
+                [OrderDateTime] TEXT,
+                [CreatedBy] TEXT
             )
             """);
 
@@ -59,7 +62,8 @@ public partial class DatabaseInitializer(IDbConnectionFactory connectionFactory)
             CREATE TABLE IF NOT EXISTS [OrderMenuItems] (
                 [OrderMenuItemId] CHAR(36) PRIMARY KEY NOT NULL,
                 [OrderMenuItemQuantity] INTEGER,
-                [OrderMenuItemComments] TEXT
+                [OrderMenuItemComments] TEXT,
+                [CreatedBy] TEXT
             )
             """);
 

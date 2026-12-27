@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Ninjadog.CLI.Mcp;
 using Ninjadog.Engine;
 using Ninjadog.Settings;
 using Ninjadog.Templates.CrudWebAPI.Setup;
@@ -132,8 +133,30 @@ public sealed class NinjadogBuildTests : IDisposable
 
         report.Success.ShouldBeTrue();
         report.Deleted.ShouldBeEmpty();
+        report.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("state.json cannot be used");
         Read(".ninjadog/state.json").ShouldBe("{}");
         Read(".ninjadog/migrations/001_add-order.sql").ShouldBe("-- up");
+    }
+
+    [Fact]
+    public void Run_TablesChangedSinceTheFirstBuild_WarnsUntilEvolve()
+    {
+        WriteConfig(["Item"]);
+        Build(check: true);
+        File.Exists(PathOf(".ninjadog/state.json")).ShouldBeFalse();
+        Build().Diagnostics.ShouldBeEmpty();
+
+        WriteConfig(["Item", "Other"]);
+        for (var i = 0; i < 2; i++)
+        {
+            var warning = Build().Diagnostics.ShouldHaveSingleItem();
+            warning.Code.ShouldBe("MIGRATION");
+            warning.Message.ShouldContain("Others");
+        }
+
+        NinjadogTools.Evolve(_directory).IsError.ShouldNotBe(true);
+        Read(".ninjadog/migrations/001_evolution.sql").ShouldContain("CreatedBy");
+        Build().Diagnostics.ShouldBeEmpty();
     }
 
     [Fact]
@@ -164,7 +187,7 @@ public sealed class NinjadogBuildTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", "Microsoft.Data.Sqlite FastEndpoints.Swagger", "Npgsql Microsoft.Data.SqlClient Dapper.AOT BCrypt.Net-Next PublishAot")]
+    [InlineData("", "Microsoft.Data.Sqlite FastEndpoints.Swagger BCrypt.Net-Next", "Npgsql Microsoft.Data.SqlClient Dapper.AOT PublishAot")]
     [InlineData(", \"database\": { \"provider\": \"postgresql\" }, \"auth\": {}", "Npgsql BCrypt.Net-Next", "Microsoft.Data.Sqlite Microsoft.Data.SqlClient")]
     [InlineData(", \"database\": { \"provider\": \"sqlserver\" }, \"features\": { \"aot\": true }", "Microsoft.Data.SqlClient Dapper.AOT PublishAot", "Npgsql FastEndpoints.Swagger")]
     public void Run_ReferencesOnlyThePackagesOfTheConfiguration(string config, string present, string absent)
@@ -489,7 +512,8 @@ public sealed class NinjadogBuildTests : IDisposable
 
         report.Success.ShouldBeTrue();
         report.Deleted.ShouldContain($"{Domain}/Other.cs");
-        report.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("notes.txt");
+        report.Diagnostics.Select(d => d.Code).ShouldBe(["LEFTOVER", "MIGRATION"]);
+        report.Diagnostics[0].Message.ShouldContain("notes.txt");
         Read("notes.txt").ShouldBe("mine");
         File.Exists(PathOf("ninjadog.json")).ShouldBeTrue();
     }

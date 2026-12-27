@@ -43,6 +43,12 @@ public abstract record NinjadogSettings(
         var entities = NinjadogEntitiesParser.Parse(root, basePath);
         var enums = NinjadogEnumsParser.Parse(root);
 
+        // Without accounts there is no one to protect the rows from.
+        if (config.Auth is null && entities.Values.Any(entity => entity.Access is not { IsPublic: true }))
+        {
+            config = config with { Auth = new NinjadogAuthConfiguration() };
+        }
+
         return new NinjadogLoadedSettings(config, entities, enums);
     }
 }

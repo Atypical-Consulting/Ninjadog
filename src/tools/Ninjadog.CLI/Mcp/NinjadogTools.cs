@@ -7,6 +7,8 @@ using System.Text.Json.Serialization;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Ninjadog.Engine;
+using Ninjadog.Evolution;
+using Ninjadog.Evolution.Migrations;
 using Ninjadog.Settings.Schema;
 using Ninjadog.Settings.Validation;
 using Ninjadog.Templates.CrudWebAPI.Setup;
@@ -37,6 +39,8 @@ public static class NinjadogTools
         - minLength, maxLength and pattern are for strings; min and max are for numbers.
         - Entity names are singular PascalCase.
         - outputPath and .csv seed files stay inside the project directory.
+        - Every entity is private by default: a signed-in user only sees and changes the rows they created. "access" changes that. Shared reference data: { "read": "users", "write": "admin" }. A public catalogue: { "read": "public", "write": "admin" }. Personal data is never public.
+        - The API has accounts already (/api/auth/register, /api/auth/login, hashed passwords). Never add an entity with a password. The settings Admin:Email and Admin:Password create the first admin.
         """;
 
     private const string Example =
@@ -46,11 +50,13 @@ public static class NinjadogTools
           "enums": { "Genre": ["Fiction", "Science"] },
           "entities": {
             "Author": {
+              "access": { "read": "public", "write": "admin" },
               "properties": { "Id": { "type": "Guid", "isKey": true }, "Name": { "type": "string", "required": true, "maxLength": 100 } },
               "relationships": { "Books": { "relatedEntity": "Book", "relationshipType": "OneToMany" } },
               "seedData": [{ "Id": "6f1c0a52-3f0e-4d53-9a55-0c4f6d1b7e01", "Name": "Ada" }]
             },
             "Book": {
+              "access": { "read": "public", "write": "admin" },
               "properties": {
                 "Id": { "type": "int", "isKey": true },
                 "Title": { "type": "string", "required": true },
@@ -58,7 +64,11 @@ public static class NinjadogTools
                 "Genre": { "type": "Genre" },
                 "Price": { "type": "decimal", "min": 0 },
                 "PublishedOn": { "type": "DateOnly" }
-              }
+              },
+              "relationships": { "Loans": { "relatedEntity": "Loan", "relationshipType": "OneToMany" } }
+            },
+            "Loan": {
+              "properties": { "Id": { "type": "int", "isKey": true }, "BookId": { "type": "int", "required": true }, "Due": { "type": "DateOnly" } }
             }
           }
         }
@@ -179,6 +189,12 @@ public static class NinjadogTools
             throw new InvalidOperationException($"There is no {ConfigFileName} in {root}. Pass config to create it (see ninjadog_schema).");
         }
 
+        // Written by the build, next to ninjadog.json.
+        if (PathProblem($"{SchemaState.StateDirectoryName}/{SchemaState.StateFileName}", root) is { } stateProblem)
+        {
+            throw new InvalidOperationException(stateProblem);
+        }
+
         // One at a time: a refused build puts the previous ninjadog.json back.
         lock (_buildLock)
         {
@@ -190,6 +206,48 @@ public static class NinjadogTools
             var result = JsonNode.Parse(report.ToJson())!.AsObject();
             result["nextSteps"] = JsonSerializer.SerializeToNode(NextSteps(report), _json);
             return Result(result, isError: !report.Success && !(check && report.ExitCode == BuildReport.Drift));
+        }
+    }
+
+    /// <summary>
+    /// Writes the SQL that takes the database to the current configuration.
+    /// </summary>
+    /// <param name="projectDirectory">The directory that holds ninjadog.json.</param>
+    /// <returns>The path of the migration and its operations.</returns>
+    [McpServerTool(Name = "ninjadog_evolve", Title = "Write a database migration", ReadOnly = false, Destructive = false, OpenWorld = false)]
+    [Description("""
+        Call it when ninjadog_build reports MIGRATION and the project has a database to keep. Writes .ninjadog/migrations/NNN_evolution.sql and returns { file, operations: [{ description, sql, isWarning }] }: the changes since the last call.
+        It runs no SQL. Show the operations with isWarning to the user before anyone runs them: they can lose data or need work. Without data to keep, delete the development database instead, and still call this tool: it marks the change as handled.
+        """)]
+    public static CallToolResult Evolve(
+        [Description("Absolute path of the project directory.")] string projectDirectory)
+    {
+        var root = ResolveProjectDirectory(projectDirectory);
+        var configPath = Path.Combine(root, ConfigFileName);
+        if ((PathProblem(ConfigFileName, root)
+            ?? PathProblem($"{SchemaState.StateDirectoryName}/{SchemaState.StateFileName}", root)
+            ?? PathProblem($"{SchemaState.StateDirectoryName}/{MigrationFileWriter.MigrationsDirectoryName}", root)) is { } problem)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
+        lock (_buildLock)
+        {
+            if (!File.Exists(configPath) || !SchemaState.Exists(root))
+            {
+                throw new InvalidOperationException($"{root} was never built. Call ninjadog_build first.");
+            }
+
+            var (json, valid, diagnostics) = Check(File.ReadAllText(configPath), root);
+            if (!valid)
+            {
+                return Result(new { diagnostics }, isError: true);
+            }
+
+            var (_, operations) = PendingMigration.Find(root, NinjadogSettings.FromJsonString(json, root))!;
+            var file = MigrationFileWriter.Write(root, operations);
+            SchemaState.Save(root, json);
+            return Result(new { File = file, operations });
         }
     }
 
@@ -279,7 +337,10 @@ public static class NinjadogTools
             $"Run the API: dotnet run --project \"{Path.Combine(output, project)}\"",
             $"Run its tests: dotnet test \"{output}\"",
             "Put custom code in new files, never in a generated one: most generated types are partial.",
-            $"Commit {ConfigFileName} and {ProjectWriter.LockFileName} with the code.",
+            $"Commit {ConfigFileName}, {ProjectWriter.LockFileName} and {SchemaState.StateDirectoryName}/ with the code.",
+            .. report.Diagnostics.Any(diagnostic => diagnostic.Code == "MIGRATION")
+                ? ["If the project has a database already, call ninjadog_evolve before you run the API: the tables changed."]
+                : Array.Empty<string>(),
         ];
     }
 

@@ -152,6 +152,8 @@ public class CrudWebApiExtensionsTemplate : NinjadogTemplate
             lines.Add("services.AddSingleton<Auth.ITokenService, Auth.TokenService>();");
             lines.Add("services.AddScoped<Auth.IUserRepository, Auth.UserRepository>();");
             lines.Add("services.AddSingleton<Auth.UserInitializer>();");
+            lines.Add("services.AddHttpContextAccessor();");
+            lines.Add("services.AddScoped<Auth.CurrentUser>();");
         }
 
         foreach (var st in entities.Select(e => e.StringTokens))

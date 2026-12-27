@@ -41,6 +41,7 @@ This example uses most settings:
   "enums": { "Genre": ["Fiction", "Science", "History"] },
   "entities": {
     "Author": {
+      "access": { "read": "public", "write": "admin" },
       "properties": {
         "Id": { "type": "Guid", "isKey": true },
         "Name": { "type": "string", "required": true, "minLength": 2, "maxLength": 100 }
@@ -49,6 +50,7 @@ This example uses most settings:
       "seedData": [ { "Id": "6f1c0a52-3f0e-4d53-9a55-0c4f6d1b7e01", "Name": "Ada Lovelace" } ]
     },
     "Book": {
+      "access": { "read": "public", "write": "admin" },
       "properties": {
         "Id": { "type": "int", "isKey": true },
         "Title": { "type": "string", "required": true },
@@ -104,7 +106,7 @@ Without this block, the API has no CORS policy, and a browser on another origin 
 
 ### auth
 
-This block adds JWT bearer authentication, with a table of users. An empty block, `"auth": {}`, uses the defaults.
+The generated API has accounts and JWT tokens as soon as one entity is not fully public. This block changes the defaults; you can leave it out. Who can use an entity is in its [`access`](#access).
 
 | Property | Default | Meaning |
 |---|---|---|
@@ -112,11 +114,13 @@ This block adds JWT bearer authentication, with a table of users. An empty block
 | `issuer` | `https://localhost` | Issuer of the tokens |
 | `audience` | `api` | Audience of the tokens |
 | `tokenExpirationMinutes` | `60` | Life of a token |
-| `roles` | none | Creates one named policy per role. **No generated endpoint uses them**, and a registered user has no role: they are there for your own endpoints |
+| `roles` | none | Creates one named policy per role, for your own endpoints. The generated ones only know `Admin`, which always exists |
 | `generateLoginEndpoint` | `true` | `POST /api/auth/login` |
 | `generateRegisterEndpoint` | `true` | `POST /api/auth/register`. Anyone can create an account: set it to `false` if that is not what you want |
 
-With `auth`, `POST`, `PUT` and `DELETE` need a token. `GET` stays public.
+A registered user has no role. **The first admin comes from the settings**: when `Admin__Email` and `Admin__Password` are set, the app creates this account at startup, if it does not exist. The generated `docker-compose.yml` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD`. To make another user an admin, write `Admin` in the `Roles` column of the users table.
+
+Login and registration accept 10 requests per minute from one address. Behind a reverse proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all your users share one limit.
 
 **The secret is not in the configuration.** Outside Development, the app does not start without `Jwt:Secret`, of at least 32 bytes. Set the environment variable `Jwt__Secret`; the generated `docker-compose.yml` reads `JWT_SECRET`. In Development, the app uses a random secret, so a restart makes the old tokens invalid.
 
@@ -148,6 +152,32 @@ The database stores the number too. **Add new values at the end.** If you insert
 ## entities
 
 The key is the name of the entity, singular and in PascalCase. Ninjadog makes the plural for the routes and tables: `Person` gives `/people`.
+
+### access
+
+Who can use the endpoints of the entity. Without it, a signed-in user sees and changes **only the rows that they created**.
+
+```json
+"access": { "read": "public", "write": "admin" }
+```
+
+| Value | Who |
+|---|---|
+| `public` | Anyone, without a token |
+| `users` | Any signed-in user, on every row |
+| `owner` | A signed-in user, on their own rows. The default of `read` and of `write` |
+| `admin` | The `Admin` role |
+
+An admin can always read and change every row. With `"write": "owner"`, any signed-in user can create a row. `write` cannot be wider than `read`.
+
+| For | `read` | `write` |
+|---|---|---|
+| Personal data: orders, notes, bookings | `owner` | `owner` |
+| A public catalogue | `public` | `admin` |
+| Reference data for signed-in users | `users` | `admin` |
+| Posts that all read, and the author changes | `public` | `owner` |
+
+When every entity is `public` for both, the API has no accounts at all, unless there is an `auth` block. Use this only for a demo or behind a gateway.
 
 ### properties
 

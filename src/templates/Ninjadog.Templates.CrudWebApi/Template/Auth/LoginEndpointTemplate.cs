@@ -37,7 +37,8 @@ public class LoginEndpointTemplate : AuthTemplateBase
                   public override void Configure()
                   {
                       Post("/api/auth/login");
-                      AllowAnonymous();{{GenerateVersionCall(apiVersion)}}
+                      AllowAnonymous();
+                      Options(b => b.RequireRateLimiting("auth"));{{GenerateVersionCall(apiVersion)}}
                   }
 
                   public override async Task HandleAsync(LoginRequest req, CancellationToken ct)

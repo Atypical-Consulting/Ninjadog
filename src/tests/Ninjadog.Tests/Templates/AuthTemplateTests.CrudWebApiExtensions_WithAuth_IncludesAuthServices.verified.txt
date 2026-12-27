@@ -44,6 +44,8 @@ public static class NinjadogExtensions
         services.AddSingleton<Auth.ITokenService, Auth.TokenService>();
         services.AddScoped<Auth.IUserRepository, Auth.UserRepository>();
         services.AddSingleton<Auth.UserInitializer>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<Auth.CurrentUser>();
         services.AddScoped<ITodoItemRepository, TodoItemRepository>();
         services.AddScoped<ITodoItemService, TodoItemService>();
 

@@ -18,6 +18,8 @@ public sealed class UpdateEndpointTemplate
         var fileName = Path.Combine(st.Model, $"{st.ClassUpdateModelEndpoint}.cs");
         var entityKey = entity.Properties.GetEntityKey();
 
+        var (services, checks) = GenerateParentChecks(entity);
+
         var content =
             $$"""
 
@@ -29,17 +31,17 @@ public sealed class UpdateEndpointTemplate
 
               {{WriteFileScopedNamespace(ns)}}
 
-              public partial class {{st.ClassUpdateModelEndpoint}}({{st.InterfaceModelService}} {{st.VarModelService}})
+              public partial class {{st.ClassUpdateModelEndpoint}}({{st.InterfaceModelService}} {{st.VarModelService}}{{services}})
                   : Endpoint<{{st.ClassUpdateModelRequest}}, {{st.ClassModelResponse}}>
               {
                   public override void Configure()
                   {
-                      Put("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
+                      Put("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");{{GenerateAccessCall(entity.GetAccess(HasAuth).Write)}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync({{st.ClassUpdateModelRequest}} req, CancellationToken ct)
                   {
-                      var {{st.VarModel}} = req.{{st.MethodToModel}}();
+              {{checks}}        var {{st.VarModel}} = req.{{st.MethodToModel}}();
                       var updated = await {{st.VarModelService}}.UpdateAsync({{st.VarModel}});
 
                       if (!updated)

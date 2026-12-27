@@ -31,7 +31,7 @@ public class UserInitializerTemplate : AuthTemplateBase
 
               {{WriteFileScopedNamespace($"{rootNamespace}.Auth")}}
               {{(settings.Config.Aot ? "\n[DapperAot]" : string.Empty)}}
-              public class UserInitializer(IDbConnectionFactory connectionFactory)
+              public class UserInitializer(IDbConnectionFactory connectionFactory, IConfiguration config)
               {
                   public async Task InitializeAsync()
                   {
@@ -46,6 +46,23 @@ public class UserInitializerTemplate : AuthTemplateBase
                               {{Quote("CreatedAt")}} {{dateTimeType}} NOT NULL
                           )
                           """);
+
+                      // The first admin: nobody can register as one. The other roles are in the Roles column, comma separated.
+                      if (config["Admin:Email"] is not { Length: > 0 } email || config["Admin:Password"] is not { Length: > 0 } password)
+                      {
+                          return;
+                      }
+
+                      var users = new UserRepository(connectionFactory);
+                      if (!await users.ExistsAsync(email))
+                      {
+                          await users.CreateAsync(new User
+                          {
+                              Email = email,
+                              PasswordHash = BCrypt.Net.BCrypt.HashPassword(password),
+                              Roles = "Admin"
+                          });
+                      }
                   }
               }
               """";

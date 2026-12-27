@@ -42,7 +42,8 @@ public class DockerComposeTemplate : NinjadogTemplate
         // Compose refuses to start without the secret, and never sees a default one.
         var secret = config.Auth is null
             ? string.Empty
-            : "\n      Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random value of at least 32 bytes}";
+            : "\n      Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random value of at least 32 bytes}"
+                + "\n      Admin__Email: ${ADMIN_EMAIL:-}\n      Admin__Password: ${ADMIN_PASSWORD:-}";
 
         var (dependency, database, volume) = config.DatabaseProvider switch
         {

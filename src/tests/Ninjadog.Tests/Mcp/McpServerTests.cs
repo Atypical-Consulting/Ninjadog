@@ -35,11 +35,11 @@ public sealed class McpServerTests : IDisposable
         client.ServerInstructions.ShouldNotBeNullOrEmpty();
 
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-        tools.Select(tool => tool.Name).Order().ShouldBe(["ninjadog_build", "ninjadog_preview", "ninjadog_schema", "ninjadog_validate"]);
+        tools.Select(tool => tool.Name).Order().ShouldBe(["ninjadog_build", "ninjadog_evolve", "ninjadog_preview", "ninjadog_schema", "ninjadog_validate"]);
         foreach (var tool in tools)
         {
             var annotations = tool.ProtocolTool.Annotations!;
-            annotations.ReadOnlyHint.ShouldBe(tool.Name != "ninjadog_build");
+            annotations.ReadOnlyHint.ShouldBe(tool.Name is not ("ninjadog_build" or "ninjadog_evolve"));
             annotations.OpenWorldHint.ShouldBe(false);
         }
 
@@ -71,6 +71,13 @@ public sealed class McpServerTests : IDisposable
         Json(second)["unchanged"]!.GetValue<int>().ShouldBe(created.Count);
         Json(second)["created"]!.AsArray().ShouldBeEmpty();
         Json(second)["updated"]!.AsArray().ShouldBeEmpty();
+
+        config["entities"]!["Book"]!["properties"]!["Isbn"] = JsonNode.Parse("""{ "type": "string" }""");
+        var changed = await Call("ninjadog_build", new() { ["projectDirectory"] = project, ["config"] = config });
+        Text(changed).ShouldContain("ninjadog_evolve");
+        var evolved = await Call("ninjadog_evolve", new() { ["projectDirectory"] = project });
+        ((string)Json(evolved)["operations"]!.AsArray().ShouldHaveSingleItem()!["sql"]!).ShouldContain("Isbn");
+        File.Exists((string)Json(evolved)["file"]!).ShouldBeTrue();
 
         var edited = created.Select(path => (string)path!).First(path => path.EndsWith("/Book.cs", StringComparison.Ordinal));
         await File.AppendAllTextAsync(Path.Combine(project, edited), "// mine\n", timeout.Token);

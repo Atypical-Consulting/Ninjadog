@@ -35,10 +35,11 @@ The last route comes from a `OneToMany` relationship. The names are plural and i
 | Code | When |
 |---|---|
 | `400` | The body is not valid, a filter has a wrong value, or the API version is not supported. Also when the database cannot store a value, such as a number that is too large. Nothing is stored |
-| `401` | With `auth`: no valid token |
-| `404` | No record with this key |
-| `409` | The key exists already, or the change would break a foreign key: deleting an author who has books |
-| `429` | With `rateLimit`: too many requests |
+| `401` | The entity is not public, and there is no valid token |
+| `403` | Only an admin can do this |
+| `404` | No record with this key, or a record of another user: the answer does not tell which |
+| `409` | The key exists already, or the change would break a foreign key: deleting an author who has books. Also when a new record points to a parent that belongs to someone else |
+| `429` | Too many login attempts, or, with `rateLimit`, too many requests |
 | `500` | An error in the server. The details are in the log, not in the answer |
 
 A `400` has `statusCode`, `message` and `errors`. `409`, `500`, and a `400` that comes from the database are [problem details](https://www.rfc-editor.org/rfc/rfc9457).
@@ -78,16 +79,22 @@ An unknown property in `sortBy` or in a filter is ignored. The answer has the re
 
 ## Authentication
 
-With `auth`, register, then log in, then send the token:
+By default, all entities are private: a user reads and changes only the rows that they created, in every route, list, filter and count. The [`access`](/Ninjadog/configuration#access) of an entity opens it. The owner is the `CreatedBy` column. No request sets it and no response shows it.
+
+Register, then log in, then send the token:
 
 ```bash
 curl -X POST http://localhost:5084/api/auth/register -H "Content-Type: application/json" -d '{"email":"ada@example.com","password":"correct-horse","confirmPassword":"correct-horse"}'
 curl -X POST http://localhost:5084/api/auth/login -H "Content-Type: application/json" -d '{"email":"ada@example.com","password":"correct-horse"}'
 ```
 
-The second command returns `token` and `expiresAt`. Send the token as `Authorization: Bearer <token>` on `POST`, `PUT` and `DELETE`. With `UrlPath` versioning, these routes also have the prefix: `/v1/api/auth/login`.
+The second command returns `token` and `expiresAt`. Send the token as `Authorization: Bearer <token>`. With `UrlPath` versioning, these routes also have the prefix: `/v1/api/auth/login`.
 
 The case of an email address does not count: `Ada@Example.com` and `ada@example.com` are one account.
+
+The settings `Admin__Email` and `Admin__Password` create the [first admin](/Ninjadog/configuration#auth).
+
+There is no password reset, no email verification and no refresh token.
 
 ## Layout
 

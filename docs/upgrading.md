@@ -48,6 +48,8 @@ Version 1.x wrote no lock file. Version 2.0 cannot know which files you edited, 
 
 ## The generated API
 
+**The API is locked by default.** In 1.x, anyone could read everything, and without `auth` anyone could write. In 2.0, each user sees only their own rows. Decide the [`access`](/Ninjadog/configuration#access) of each entity before you build. To keep the behavior of 1.x without `auth`, give every entity `"access": { "read": "public", "write": "public" }`.
+
 Clients of a 1.x API can see these changes:
 
 - A property without `"required": true` is now optional and can be `null`. In 1.x, text and dates were mandatory. Add `"required": true` to the properties that need a value.
@@ -61,6 +63,16 @@ Clients of a 1.x API can see these changes:
 Generated apps create missing tables. They do not change a table that exists, and some columns are different in 2.0: an optional property can now be `NULL`, and foreign keys are declared.
 
 During development, delete the `.db` file. For a database that you keep, write the migration by hand: `ninjadog evolve` compares two versions of `ninjadog.json`, and it does not know which SQL version 1.x used.
+
+An entity with the access `owner`, which is the default, has a new column. Add it to each of these tables. In SQL Server, write `ADD` and `NVARCHAR(450)`.
+
+```sql
+ALTER TABLE Books ADD COLUMN CreatedBy TEXT;
+```
+
+Only an admin sees the rows that exist, until you write the `Id` of a user in `CreatedBy`.
+
+If you have a `.ninjadog/state.json` from 1.x, delete it: the next build writes a new one.
 
 With `auth`, email addresses are now stored in lowercase. Accounts that were registered with uppercase letters cannot log in until you run this once. The table is `AuthUsers` when you have an entity `User`. It fails if two accounts have the same address: decide which one to keep first.
 

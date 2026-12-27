@@ -44,7 +44,7 @@ public static class SchemaDiffer
                 var propertyDiffs = CompareProperties(prevEntity!.Properties, currEntity!.Properties);
                 var relationshipDiffs = CompareRelationships(prevEntity.Relationships, currEntity.Relationships);
 
-                if (propertyDiffs.Count > 0 || relationshipDiffs.Count > 0)
+                if (propertyDiffs.Count > 0 || relationshipDiffs.Count > 0 || prevEntity.Access != currEntity.Access)
                 {
                     diffs.Add(new EntityDiff(key, ChangeKind.Modified, propertyDiffs, relationshipDiffs));
                 }

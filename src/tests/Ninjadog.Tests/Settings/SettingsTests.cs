@@ -239,7 +239,7 @@ public class NinjadogInitialSettingsTests
     }
 
     [Fact]
-    public void FromJsonString_WithoutAuthConfig_AuthIsNull()
+    public void FromJsonString_WithoutAuthConfig_HasAccountsUnlessEverythingIsPublic()
     {
         const string json = """
             {
@@ -262,7 +262,10 @@ public class NinjadogInitialSettingsTests
 
         var settings = NinjadogSettings.FromJsonString(json);
 
-        Assert.Null(settings.Config.Auth);
+        Assert.NotNull(settings.Config.Auth);
+
+        var open = NinjadogSettings.FromJsonString(json.Replace("\"properties\"", "\"access\": { \"read\": \"public\", \"write\": \"public\" }, \"properties\"", StringComparison.Ordinal));
+        Assert.Null(open.Config.Auth);
     }
 
     [Fact]
@@ -351,7 +354,7 @@ public class NinjadogInitialSettingsTests
         Assert.False(settings.Config.SoftDelete);
         Assert.False(settings.Config.Auditing);
         Assert.Equal("sqlite", settings.Config.DatabaseProvider);
-        Assert.Null(settings.Config.Auth);
+        Assert.NotNull(settings.Config.Auth);
         Assert.Single(settings.Entities);
         Assert.Null(settings.Entities["TodoItem"].Relationships);
         Assert.Null(settings.Entities["TodoItem"].SeedData);

@@ -718,6 +718,38 @@ public class SemanticValidationTests
         Assert.Equal(valid, SemanticValidator.Validate(CreateSettings(new() { ["Node"] = node with { SeedData = [.. rows] } })).IsValid);
     }
 
+    [Theory]
+    [InlineData("owner", "users", "NINJ018")]
+    [InlineData("admin", "owner", "NINJ018")]
+    [InlineData("public", "admin", null)]
+    [InlineData("users", "owner", null)]
+    public void NINJ018_WriteWiderThanRead_IsAnError(string read, string write, string? code)
+    {
+        var item = CreateEntity(new() { ["Id"] = new("int", IsKey: true) }) with { Access = new(read, write) };
+
+        Assert.Equal(code, SemanticValidator.Validate(CreateSettings(new() { ["Item"] = item })).Errors.SingleOrDefault()?.Code);
+    }
+
+    [Theory]
+    [InlineData("Password", false)]
+    [InlineData("userPasswordHash", false)]
+    [InlineData("PasswordHint", true)]
+    public void NINJ019_PasswordProperty_IsAnError(string name, bool valid)
+    {
+        var account = CreateEntity(new() { ["Id"] = new("int", IsKey: true), [name] = new("string") });
+
+        Assert.Equal(valid ? [] : ["NINJ019"], SemanticValidator.Validate(CreateSettings(new() { ["Account"] = account })).Errors.Select(d => d.Code));
+    }
+
+    [Fact]
+    public void NINJ020_SeedRowsThatOnlyAnAdminSees_IsAWarning()
+    {
+        var item = CreateEntity(new() { ["Id"] = new("int", IsKey: true) }, seedData: [new() { ["Id"] = 1 }]);
+
+        Assert.Contains(SemanticValidator.Validate(CreateSettings(new() { ["Item"] = item })).Warnings, d => d.Code == "NINJ020");
+        Assert.Empty(SemanticValidator.Validate(CreateSettings(new() { ["Item"] = item with { Access = new("users", "admin") } })).Warnings);
+    }
+
     private static NinjadogLoadedSettings CreateSettings(
         Dictionary<string, NinjadogEntity>? entities = null,
         Dictionary<string, List<string>>? enums = null)

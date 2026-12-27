@@ -55,15 +55,18 @@
     },
     "Task": {"properties": {"TaskId": {"type": "long", "isKey": true}, "Order": {"type": "string"}, "Group": {"type": "int"}, "From": {"type": "DateOnly"}}},
     "Country": {
+      "access": {"read": "public", "write": "admin"},
       "properties": {"Code": {"type": "string", "isKey": true}, "Name": {"type": "string", "required": true}},
       "seedData": [{"Code": "BE", "Name": "Bel\"gi\\um's"}, {"Code": "FR", "Name": "France"}]
     },
     "Author": {
+      "access": {"read": "public", "write": "users"},
       "properties": {"Id": {"type": "int", "isKey": true}, "Name": {"type": "string", "required": true}},
       "relationships": {"Books": {"relatedEntity": "Book", "relationshipType": "OneToMany"}},
       "seedData": [{"Id": 10, "Name": "Seeded"}]
     },
     "Book": {
+      "access": {"read": "public", "write": "owner"},
       "properties": {
         "BookId": {"type": "Guid", "isKey": true},
         "Title": {"type": "string", "required": true},
@@ -75,7 +78,11 @@
       "seedData": [{"BookId": "11111111-2222-3333-4444-555555555555", "Title": "A, \"B\"", "AuthorId": 10, "Out": "2024-05-06T07:08:09Z", "Prio": "High"}]
     },
     "Review": {
-      "properties": {"Id": {"type": "Guid", "isKey": true}, "BookId": {"type": "Guid", "required": true}, "Stars": {"type": "int", "min": 1, "max": 5}}
+      "properties": {"Id": {"type": "Guid", "isKey": true}, "BookId": {"type": "Guid", "required": true}, "Stars": {"type": "int", "min": 1, "max": 5}},
+      "relationships": {"Replies": {"relatedEntity": "Reply", "relationshipType": "OneToMany"}}
+    },
+    "Reply": {
+      "properties": {"Id": {"type": "int", "isKey": true}, "ReviewId": {"type": "Guid", "required": true}, "Text": {"type": "string"}}
     },
     "File": {"properties": {"Id": {"type": "Guid", "isKey": true}}}
   },

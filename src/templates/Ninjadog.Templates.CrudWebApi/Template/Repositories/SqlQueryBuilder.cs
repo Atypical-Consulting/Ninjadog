@@ -18,6 +18,12 @@ internal static class SqlQueryBuilder
         var columns = properties.ConvertAll(p => sql.Quote(p.PascalKey));
         var values = properties.ConvertAll(p => $"@{p.PascalKey}");
 
+        if (entity.GetAccess(sql.HasAuth).HasOwner)
+        {
+            columns.Add(sql.Quote("CreatedBy"));
+            values.Add("@CreatedBy");
+        }
+
         if (sql.Auditing)
         {
             var now = DatabaseProviderHelper.GetNowFunction(sql.Provider);
@@ -42,7 +48,8 @@ internal static class SqlQueryBuilder
     /// </summary>
     internal static string GenerateSelectOneQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
     {
-        return $"SELECT * FROM {sql.Quote(entity.StringTokens.Models)}{GenerateKeyFilter(entity, sql)}";
+        return $"SELECT * FROM {sql.Quote(entity.StringTokens.Models)}{GenerateKeyFilter(entity, sql)}"
+            + GenerateOwnerFilter(entity.GetAccess(sql.HasAuth).Read, sql);
     }
 
     /// <summary>
@@ -52,7 +59,8 @@ internal static class SqlQueryBuilder
     {
         // Every filter starts with AND.
         var filter = sql.SoftDelete ? $"{sql.Quote("IsDeleted")} = 0" : "1 = 1";
-        return $"SELECT {columns} FROM {sql.Quote(entity.StringTokens.Models)} WHERE {filter}";
+        return $"SELECT {columns} FROM {sql.Quote(entity.StringTokens.Models)} WHERE {filter}"
+            + GenerateOwnerFilter(entity.GetAccess(sql.HasAuth).Read, sql);
     }
 
     /// <summary>
@@ -97,6 +105,23 @@ internal static class SqlQueryBuilder
             : $"DELETE FROM {table}";
 
         return statement + GenerateKeyFilter(entity, sql);
+    }
+
+    /// <summary>
+    /// Generates the query that counts the row when the user can write it.
+    /// </summary>
+    internal static string GenerateCanWriteQuery(NinjadogEntityWithKey entity, SqlGenerationContext sql)
+    {
+        return $"SELECT COUNT(*) FROM {sql.Quote(entity.StringTokens.Models)}{GenerateKeyFilter(entity, sql)}"
+            + GenerateOwnerFilter(NinjadogEntityAccess.Owner, sql);
+    }
+
+    // Without a user, CreatedBy is null and equals nothing.
+    private static string GenerateOwnerFilter(string level, SqlGenerationContext sql)
+    {
+        return level == NinjadogEntityAccess.Owner
+            ? $" AND (@IsAdmin = 1 OR {sql.Quote("CreatedBy")} = @CreatedBy)"
+            : string.Empty;
     }
 
     private static string GenerateKeyFilter(NinjadogEntityWithKey entity, SqlGenerationContext sql)
