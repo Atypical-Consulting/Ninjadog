@@ -32,8 +32,9 @@ dotnet test src/tests/Ninjadog.Tests --filter "FullyQualifiedName~RepositoryTemp
 # Run the web-based config builder UI (requires local install)
 ninjadog ui --port 5391 --no-browser
 
-# Run the CI workflow in Docker with act; after a workflow change, check .actrc with local-ci's act_drift.py
-act pull_request -W .github/workflows/ci.yml -e .github/act/pull_request.json
+# Run a CI job in Docker with act (`test` or `web-ui`; the image cannot run `test-e2e`).
+# After a workflow change, check .actrc with local-ci's act_drift.py.
+act pull_request -W .github/workflows/ci.yml -e .github/act/pull_request.json -j test
 ```
 
 After a change under `src/tools/Ninjadog.CLI/WebUI/`, run `web-ui` and commit `dist/`: the CLI embeds the committed files.

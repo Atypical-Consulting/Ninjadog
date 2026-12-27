@@ -1,3 +1,4 @@
+# The image lacks pwsh and the browser libraries: run test-e2e with `dotnet run build.cs -- test-e2e`.
 -P ubuntu-latest=catthehacker/ubuntu:act-latest
 # The act images lack libicu, so dotnet aborts on its first command; GitHub's runners have it.
 # Trade-off: culture-sensitive code runs invariant locally.
