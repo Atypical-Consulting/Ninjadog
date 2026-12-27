@@ -1,258 +1,291 @@
-using Ninjadog.Helpers;
 using Ninjadog.Settings;
+using Ninjadog.Settings.Config;
+using Ninjadog.Settings.Extensions.Entities;
+using Ninjadog.Settings.Extensions.Entities.Properties;
+using Ninjadog.Templates.CrudWebAPI.Template;
+using Ninjadog.Templates.CrudWebAPI.Template.Database;
 
 namespace Ninjadog.Evolution.Migrations;
 
 /// <summary>
-/// Generates provider-aware SQL migration scripts from a <see cref="SchemaDiff"/>.
-/// Each migration is a standalone SQL file that can be executed against the target database.
+/// Generates SQL migration operations from a schema diff.
+/// The table definitions come from the templates, so a migrated database has the schema of a new one.
 /// </summary>
 public static class MigrationSqlGenerator
 {
     /// <summary>
-    /// Generates SQL migration statements from a schema diff.
+    /// Generates migration operations for the given schema diff.
     /// </summary>
-    /// <param name="diff">The schema diff to generate migrations from.</param>
-    /// <param name="settings">The current settings (used for provider, enum names, table naming).</param>
-    /// <returns>A list of migration operations, each with a description and SQL statement.</returns>
+    /// <param name="diff">The schema diff to generate SQL for.</param>
+    /// <param name="settings">The current settings, used for provider and entity context.</param>
+    /// <returns>A list of migration operations.</returns>
     public static IReadOnlyList<MigrationOperation> Generate(SchemaDiff diff, NinjadogSettings settings)
     {
-        var provider = settings.Config.DatabaseProvider;
-        var enumNames = settings.Enums?.Keys.ToHashSet();
-        var operations = new List<MigrationOperation>();
-
-        GenerateEntityOperations(diff, provider, enumNames, operations);
-        GenerateConfigOperations(diff, operations);
-
-        return operations;
-    }
-
-    private static void GenerateEntityOperations(
-        SchemaDiff diff,
-        string provider,
-        HashSet<string>? enumNames,
-        List<MigrationOperation> operations)
-    {
-        foreach (var entity in diff.EntityChanges)
-        {
-            switch (entity.Kind)
-            {
-                case ChangeKind.Added:
-                    operations.Add(GenerateCreateTable(entity, provider, enumNames));
-                    break;
-
-                case ChangeKind.Removed:
-                    operations.Add(GenerateDropTable(entity));
-                    break;
-
-                case ChangeKind.Modified:
-                    GenerateAlterTableOperations(entity, provider, enumNames, operations);
-                    break;
-            }
-        }
-    }
-
-    private static MigrationOperation GenerateCreateTable(
-        EntityDiff entity,
-        string provider,
-        HashSet<string>? enumNames)
-    {
-        var tableName = new StringTokens(entity.EntityKey).Models;
-        var sb = new IndentedStringBuilder(0);
-
-        sb.AppendLine($"CREATE TABLE IF NOT EXISTS {tableName} (")
-            .IncrementIndent();
-
-        var properties = entity.PropertyChanges.ToList();
-        for (var i = 0; i < properties.Count; i++)
-        {
-            var prop = properties[i];
-            var propDef = prop.After!;
-            var dbType = DbTypeMapper.MapToDbType(propDef.Type, provider, enumNames);
-            var isLast = i == properties.Count - 1;
-
-            if (propDef.IsKey)
-            {
-                sb.AppendLine($"{prop.PropertyName} {dbType} PRIMARY KEY{(isLast ? string.Empty : ",")}");
-            }
-            else
-            {
-                var nullConstraint = propDef.Required ? " NOT NULL" : string.Empty;
-                sb.AppendLine($"{prop.PropertyName} {dbType}{nullConstraint}{(isLast ? string.Empty : ",")}");
-            }
-        }
-
-        sb.DecrementIndent()
-            .Append(");");
-
-        return new MigrationOperation(
-            $"Create table {tableName}",
-            sb.ToString());
-    }
-
-    private static MigrationOperation GenerateDropTable(EntityDiff entity)
-    {
-        var tableName = new StringTokens(entity.EntityKey).Models;
-        return new MigrationOperation(
-            $"Drop table {tableName}",
-            $"DROP TABLE IF EXISTS {tableName};");
-    }
-
-    private static void GenerateAlterTableOperations(
-        EntityDiff entity,
-        string provider,
-        HashSet<string>? enumNames,
-        List<MigrationOperation> operations)
-    {
-        var tableName = new StringTokens(entity.EntityKey).Models;
-
-        foreach (var prop in entity.AddedProperties)
-        {
-            operations.Add(GenerateAddColumn(tableName, prop, provider, enumNames));
-        }
-
-        foreach (var prop in entity.RemovedProperties)
-        {
-            operations.Add(GenerateDropColumn(tableName, prop, provider));
-        }
-
-        foreach (var prop in entity.ModifiedProperties)
-        {
-            if (prop.TypeChanged)
-            {
-                operations.Add(GenerateAlterColumnType(tableName, prop, provider, enumNames));
-            }
-        }
-    }
-
-    private static MigrationOperation GenerateAddColumn(
-        string tableName,
-        PropertyDiff prop,
-        string provider,
-        HashSet<string>? enumNames)
-    {
-        var dbType = DbTypeMapper.MapToDbType(prop.After!.Type, provider, enumNames);
-        var nullConstraint = prop.After.Required ? " NOT NULL" : string.Empty;
-
-        var defaultClause = string.Empty;
-        if (prop.After.Required)
-        {
-            defaultClause = GetDefaultValueClause(prop.After.Type, provider);
-        }
-
-        var sql = $"ALTER TABLE {tableName} ADD COLUMN {prop.PropertyName} {dbType}{nullConstraint}{defaultClause};";
-        return new MigrationOperation(
-            $"Add column {prop.PropertyName} to {tableName}",
-            sql);
-    }
-
-    private static MigrationOperation GenerateDropColumn(
-        string tableName,
-        PropertyDiff prop,
-        string provider)
-    {
-        if (provider == "sqlite")
-        {
-            var sql = $"-- SQLite does not support DROP COLUMN before version 3.35.0.\n-- ALTER TABLE {tableName} DROP COLUMN {prop.PropertyName};";
-            return new MigrationOperation(
-                $"Drop column {prop.PropertyName} from {tableName}",
-                sql,
-                IsWarning: true);
-        }
-
-        return new MigrationOperation(
-            $"Drop column {prop.PropertyName} from {tableName}",
-            $"ALTER TABLE {tableName} DROP COLUMN {prop.PropertyName};");
-    }
-
-    private static MigrationOperation GenerateAlterColumnType(
-        string tableName,
-        PropertyDiff prop,
-        string provider,
-        HashSet<string>? enumNames)
-    {
-        var newDbType = DbTypeMapper.MapToDbType(prop.After!.Type, provider, enumNames);
-
-        var sql = provider switch
-        {
-            "postgresql" =>
-                $"ALTER TABLE {tableName} ALTER COLUMN {prop.PropertyName} TYPE {newDbType};",
-            "sqlserver" =>
-                $"ALTER TABLE {tableName} ALTER COLUMN {prop.PropertyName} {newDbType};",
-            _ =>
-                $"-- SQLite does not support ALTER COLUMN. Table recreation required.\n-- Column: {prop.PropertyName} ({prop.Before!.Type} -> {prop.After.Type})"
-        };
-
-        var description = $"Change type of {prop.PropertyName} in {tableName} ({prop.Before!.Type} -> {prop.After.Type})";
-        return new MigrationOperation(description, sql, IsWarning: provider == "sqlite");
-    }
-
-    private static void GenerateConfigOperations(
-        SchemaDiff diff,
-        List<MigrationOperation> operations)
-    {
-        if (diff.ConfigChanges.SoftDeleteChanged)
-        {
-            var enabled = diff.ConfigChanges.SoftDeleteEnabled == true;
-            var description = enabled
-                ? "Enable soft delete: add IsDeleted and DeletedAt columns to all tables"
-                : "Disable soft delete: remove IsDeleted and DeletedAt columns from all tables";
-            var sql = enabled
-                ? BuildConfigCommentSql("Add soft delete columns", "ADD COLUMN IsDeleted INTEGER NOT NULL DEFAULT 0", "ADD COLUMN DeletedAt TEXT")
-                : BuildConfigCommentSql("Remove soft delete columns", "DROP COLUMN IsDeleted", "DROP COLUMN DeletedAt");
-            operations.Add(new MigrationOperation(description, sql, IsWarning: true));
-        }
-
-        if (diff.ConfigChanges.AuditingChanged)
-        {
-            var enabled = diff.ConfigChanges.AuditingEnabled == true;
-            var description = enabled
-                ? "Enable auditing: add CreatedAt and UpdatedAt columns to all tables"
-                : "Disable auditing: remove CreatedAt and UpdatedAt columns from all tables";
-            var sql = enabled
-                ? BuildConfigCommentSql("Add audit columns", "ADD COLUMN CreatedAt TEXT NOT NULL DEFAULT ''", "ADD COLUMN UpdatedAt TEXT")
-                : BuildConfigCommentSql("Remove audit columns", "DROP COLUMN CreatedAt", "DROP COLUMN UpdatedAt");
-            operations.Add(new MigrationOperation(description, sql, IsWarning: true));
-        }
+        ArgumentNullException.ThrowIfNull(diff);
+        ArgumentNullException.ThrowIfNull(settings);
 
         if (diff.ConfigChanges.DatabaseProviderChanged)
         {
-            var description = $"Database provider changed ({diff.ConfigChanges.OldDatabaseProvider} -> {diff.ConfigChanges.NewDatabaseProvider})";
-            var sql = $"-- Database provider changed from {diff.ConfigChanges.OldDatabaseProvider} to {diff.ConfigChanges.NewDatabaseProvider}.\n"
-                + "-- This requires a full schema translation. Consider re-running 'ninjadog build' to regenerate\n"
-                + "-- the project with the new provider, then migrate data manually.";
-            operations.Add(new MigrationOperation(description, sql, IsWarning: true));
+            var (before, after) = (diff.ConfigChanges.OldDatabaseProvider, diff.ConfigChanges.NewDatabaseProvider);
+            var advice = $"""
+                -- No statement can move a database from {before} to {after}.
+                -- Run 'ninjadog build': the generated project creates the tables. Then copy the data.
+                """;
+            return [new MigrationOperation($"Database provider changed ({before} -> {after})", advice, IsWarning: true)];
         }
+
+        return [.. new Generator(diff, settings).Generate()];
     }
 
-    private static string BuildConfigCommentSql(string action, string column1, string column2)
+    private sealed class Generator(SchemaDiff diff, NinjadogSettings settings)
     {
-        return $"-- {action} to/from each entity table.\n"
-            + "-- Replace {{TABLE}} with each entity's table name.\n"
-            + $"-- ALTER TABLE {{{{TABLE}}}} {column1};\n"
-            + $"-- ALTER TABLE {{{{TABLE}}}} {column2};";
-    }
+        private readonly NinjadogConfiguration _config = settings.Config;
+        private readonly string _provider = settings.Config.DatabaseProvider;
+        private readonly List<NinjadogEntityWithKey> _entities = settings.Entities.FromKeys().ParentsFirst();
+        private readonly HashSet<string> _addedEntities = [.. diff.AddedEntities.Select(e => e.EntityKey)];
 
-    private static string GetDefaultValueClause(string typeName, string provider)
-    {
-        var normalized = typeName switch
-        {
-            "string" => "String",
-            "int" => "Int32",
-            "bool" => "Boolean",
-            "decimal" => "Decimal",
-            _ => typeName
-        };
+        private string AddKeyword => _provider == "sqlserver" ? "ADD" : "ADD COLUMN";
 
-        return normalized switch
+        internal IEnumerable<MigrationOperation> Generate()
         {
-            "String" => " DEFAULT ''",
-            "Int32" => " DEFAULT 0",
-            "Boolean" => provider == "postgresql" ? " DEFAULT FALSE" : " DEFAULT 0",
-            "Decimal" => " DEFAULT 0",
-            "DateTime" => $" DEFAULT {DbTypeMapper.GetNowFunction(provider)}",
-            "Guid" => string.Empty,
-            _ => " DEFAULT ''"
-        };
+            // Parents first, so that a foreign key always finds its table.
+            return _entities.Where(e => _addedEntities.Contains(e.Key)).Select(CreateTable)
+                .Concat(diff.ModifiedEntities.SelectMany(AlterTable))
+                .Concat(diff.EntityChanges.Where(e => e.Kind != ChangeKind.Removed).SelectMany(ChangeRelationships))
+                .Concat(diff.RemovedEntities.Select(DropTable))
+                .Concat(ChangeFeatures());
+        }
+
+        private static string Table(string entityKey)
+        {
+            return new NinjadogEntityWithKey(entityKey, [], null).StringTokens.Models;
+        }
+
+        private static MigrationOperation Todo(string description, string reason)
+        {
+            return new MigrationOperation(description, $"-- {reason}", IsWarning: true);
+        }
+
+        private string Quote(string name)
+        {
+            return DatabaseProviderHelper.Quote(name, _provider);
+        }
+
+        private MigrationOperation CreateTable(NinjadogEntityWithKey entity)
+        {
+            return new MigrationOperation(
+                $"Create table {Table(entity.Key)}",
+                TableSql.CreateTable(entity, _entities, _config) + ";");
+        }
+
+        private MigrationOperation DropTable(EntityDiff entity)
+        {
+            var table = Table(entity.EntityKey);
+            var sql = $"DROP TABLE IF EXISTS {Quote(table)}{(_provider == "postgresql" ? " CASCADE" : string.Empty)};";
+
+            return new MigrationOperation(
+                $"Drop table {table}",
+                DropConstraints(table, null) + sql);
+        }
+
+        private IEnumerable<MigrationOperation> AlterTable(EntityDiff diffOfEntity)
+        {
+            var entity = _entities.Single(e => e.Key == diffOfEntity.EntityKey);
+
+            return diffOfEntity.AddedProperties.Select(p => AddColumn(entity, p))
+                .Concat(diffOfEntity.RemovedProperties.Select(p => DropColumn(entity.StringTokens.Models, new(p.PropertyName, p.Before!))))
+                .Concat(diffOfEntity.ModifiedProperties.SelectMany(p => AlterColumn(entity, p)));
+        }
+
+        private MigrationOperation AddColumn(NinjadogEntityWithKey entity, PropertyDiff change)
+        {
+            var table = entity.StringTokens.Models;
+            var property = new NinjadogEntityPropertyWithKey(change.PropertyName, change.After!);
+            var parents = entity.GetParents(_entities).Where(x => x.ForeignKey.Key == property.Key).ToList();
+            var defaultValue = parents.Count > 0 ? null : DefaultValue(property.Type);
+
+            // Without a default, the database refuses the column as long as the table has rows. That is
+            // better than an invented date or a key that points to nothing.
+            var isBlocked = property.Required && defaultValue is null;
+            var sql = $"ALTER TABLE {Quote(table)} {AddKeyword} {TableSql.Column(property, parents.Count > 0, _provider)}"
+                + (property.Required && defaultValue is not null ? $" DEFAULT {defaultValue}" : string.Empty)
+                + string.Concat(parents.Select(x => $" {TableSql.References(x.Parent, _provider)}"))
+                + ";";
+
+            return new MigrationOperation(
+                $"Add column {property.PascalKey} to {table}",
+                isBlocked ? $"-- The column is required and has no default value: this fails if the table has rows.\n{sql}" : sql,
+                IsWarning: isBlocked);
+        }
+
+        private MigrationOperation DropColumn(string table, NinjadogEntityPropertyWithKey property)
+        {
+            return new MigrationOperation(
+                $"Drop column {property.PascalKey} from {table}",
+                DropConstraints(table, property.PascalKey) + $"ALTER TABLE {Quote(table)} DROP COLUMN {Quote(property.PascalKey)};");
+        }
+
+        private IEnumerable<MigrationOperation> AlterColumn(NinjadogEntityWithKey entity, PropertyDiff change)
+        {
+            var table = entity.StringTokens.Models;
+            var (before, after) = (change.Before!, change.After!);
+            var name = new NinjadogEntityPropertyWithKey(change.PropertyName, after).PascalKey;
+
+            if (before.IsKey != after.IsKey)
+            {
+                yield return Todo($"Change the key of {table} ({name})", "The primary key changed: the table must be created again.");
+                yield break;
+            }
+
+            var indexed = after.IsKey || entity.GetParents(_entities).Any(x => x.ForeignKey.Key == change.PropertyName);
+            var type = DatabaseProviderHelper.MapToDbType(after.Type, _provider, indexed);
+            var typeChanged = type != DatabaseProviderHelper.MapToDbType(before.Type, _provider, indexed);
+            var requiredChanged = !after.IsKey && before.Required != after.Required;
+            if (!typeChanged && !requiredChanged)
+            {
+                yield break;
+            }
+
+            var description = $"Change column {name} in {table} ({Describe(before)} -> {Describe(after)})";
+            var alter = $"ALTER TABLE {Quote(table)} ALTER COLUMN {Quote(name)}";
+            switch (_provider)
+            {
+                case "postgresql":
+                    List<string> statements = [];
+                    if (typeChanged)
+                    {
+                        statements.Add($"{alter} TYPE {type} USING {Quote(name)}::{type};");
+                    }
+
+                    if (requiredChanged)
+                    {
+                        statements.Add($"{alter} {(after.Required ? "SET" : "DROP")} NOT NULL;");
+                    }
+
+                    yield return new MigrationOperation(description, string.Join('\n', statements));
+                    break;
+
+                case "sqlserver":
+                    yield return new MigrationOperation(
+                        description, $"{alter} {type}{(after.Required || after.IsKey ? " NOT NULL" : " NULL")};");
+                    break;
+
+                default:
+                    yield return Todo(description, "SQLite does not support ALTER COLUMN: the table must be created again.");
+                    break;
+            }
+
+            static string Describe(Settings.Entities.Properties.NinjadogEntityProperty property)
+                => property.Type + (property.Required ? " required" : string.Empty);
+        }
+
+        private IEnumerable<MigrationOperation> ChangeRelationships(EntityDiff parentDiff)
+        {
+            var parent = _entities.Single(e => e.Key == parentDiff.EntityKey);
+
+            foreach (var change in parentDiff.RelationshipChanges)
+            {
+                if (change.Kind == ChangeKind.Removed)
+                {
+                    yield return Todo(
+                        $"Remove the relationship {parent.Key}.{change.RelationshipName}",
+                        "If a foreign key enforced it, the database still does: drop it if you do not want it.");
+                    continue;
+                }
+
+                // A new table, or a new column, already has its foreign key.
+                var child = _entities.FirstOrDefault(e => e.Key == change.After!.RelatedEntity);
+                var foreignKey = child?.GetParents(_entities).FirstOrDefault(x => x.Parent.Key == parent.Key).ForeignKey;
+                if (foreignKey is null
+                    || _addedEntities.Contains(child!.Key)
+                    || diff.ModifiedEntities.Any(e => e.EntityKey == child.Key && e.AddedProperties.Any(p => p.PropertyName == foreignKey.Key)))
+                {
+                    continue;
+                }
+
+                var description = $"Add a foreign key from {child.StringTokens.Models}.{foreignKey.PascalKey} to {parent.StringTokens.Models}";
+                var constraint = $"FOREIGN KEY ({Quote(foreignKey.PascalKey)}) {TableSql.References(parent, _provider)}";
+                yield return _provider == "sqlite"
+                    ? Todo(description, "SQLite cannot add a foreign key to a column: the table must be created again.")
+                    : new MigrationOperation(description, $"ALTER TABLE {Quote(child.StringTokens.Models)} ADD {constraint};");
+            }
+        }
+
+        private IEnumerable<MigrationOperation> ChangeFeatures()
+        {
+            var changes = diff.ConfigChanges;
+            return
+            [
+                .. changes.SoftDeleteChanged
+                    ? ChangeFeature("soft delete", changes.SoftDeleteEnabled == true, softDelete: true)
+                    : [],
+                .. changes.AuditingChanged
+                    ? ChangeFeature("auditing", changes.AuditingEnabled == true, softDelete: false)
+                    : [],
+            ];
+        }
+
+        private IEnumerable<MigrationOperation> ChangeFeature(string feature, bool enabled, bool softDelete)
+        {
+            var columns = TableSql.FeatureColumns(_config with { SoftDelete = softDelete, Auditing = !softDelete }).ToList();
+
+            foreach (var table in _entities.Where(e => !_addedEntities.Contains(e.Key)).Select(e => e.StringTokens.Models))
+            {
+                var statements = columns.Select(c => enabled
+                    ? $"ALTER TABLE {Quote(table)} {AddKeyword} {Quote(c.Name)} {c.Definition}{(c.Name == "CreatedAt" ? CreatedAtDefault(table) : string.Empty)};"
+                    : DropColumn(table, new(c.Name, new("DateTime"))).Sql);
+
+                yield return new MigrationOperation(
+                    $"{(enabled ? "Enable" : "Disable")} {feature} on {table}",
+                    string.Join('\n', statements),
+                    IsWarning: !enabled);
+            }
+        }
+
+        // The rows that exist get the date of the migration. SQLite only accepts a constant here.
+        private string CreatedAtDefault(string table)
+        {
+            var now = DatabaseProviderHelper.GetNowFunction(_provider);
+            return _provider == "sqlite"
+                ? $" DEFAULT '1970-01-01 00:00:00';\nUPDATE {Quote(table)} SET {Quote("CreatedAt")} = {now}"
+                : $" DEFAULT {now}";
+        }
+
+        // SQL Server refuses to drop a column or a table that a constraint uses, and it named these itself.
+        private string DropConstraints(string table, string? column)
+        {
+            if (_provider != "sqlserver")
+            {
+                return string.Empty;
+            }
+
+            var variable = $"@drop_{table}_{column}";
+            var tableId = $"OBJECT_ID(N'{Quote(table)}')";
+            var constraints = column is null
+                ? $"SELECT object_id, parent_object_id FROM sys.foreign_keys WHERE referenced_object_id = {tableId}"
+                : $"SELECT object_id, parent_object_id FROM sys.default_constraints WHERE parent_object_id = {tableId} "
+                    + $"AND parent_column_id = COLUMNPROPERTY({tableId}, N'{column}', 'ColumnId')\n    UNION "
+                    + $"SELECT constraint_object_id, parent_object_id FROM sys.foreign_key_columns WHERE parent_object_id = {tableId} "
+                    + $"AND parent_column_id = COLUMNPROPERTY({tableId}, N'{column}', 'ColumnId')";
+
+            return $"""
+                DECLARE {variable} NVARCHAR(MAX) = N'';
+                SELECT {variable} += N'ALTER TABLE ' + QUOTENAME(OBJECT_NAME(parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(OBJECT_NAME(object_id)) + N';'
+                FROM ({constraints}) AS used;
+                EXEC({variable});
+
+                """;
+        }
+
+        private string? DefaultValue(string type)
+        {
+            return CSharp.TypeName(type) switch
+            {
+                "string" => "''",
+                "bool" => _provider == "postgresql" ? "FALSE" : "0",
+                var name when CSharp.IsNumeric(name) || CSharp.IsEnum(type) => "0",
+                _ => null
+            };
+        }
     }
 }

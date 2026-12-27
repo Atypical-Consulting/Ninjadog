@@ -129,7 +129,7 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
         {
             var json = await ReadBodyAsync(ctx);
 
-            var result = NinjadogConfigValidator.Validate(json);
+            var result = NinjadogConfigValidator.Validate(json, Directory.GetCurrentDirectory());
             return Results.Json(result);
         });
 
@@ -282,7 +282,7 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
                 previousSettings = NinjadogSettings.FromJsonString(previousJson, projectRoot);
                 currentSettings = NinjadogSettings.FromJsonString(currentJson, projectRoot);
             }
-            catch (JsonException ex)
+            catch (Exception ex)
             {
                 return Results.Json(new { error = ex.Message }, statusCode: 400);
             }
@@ -372,6 +372,12 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
             {
                 SchemaState.Save(projectRoot, currentJson);
                 return Results.Json(new { firstRun = true, message = "Baseline saved." });
+            }
+
+            var errors = NinjadogConfigValidator.Validate(currentJson, projectRoot).Errors;
+            if (errors.Count > 0)
+            {
+                return Results.Json(new { error = string.Join(" ", errors.Select(d => $"{d.Message} ({d.Path})")) }, statusCode: 400);
             }
 
             var previousJson = SchemaState.Load(projectRoot)!;

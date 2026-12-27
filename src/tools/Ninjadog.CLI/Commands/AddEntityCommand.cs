@@ -107,8 +107,7 @@ internal sealed class AddEntityCommand
         }
         catch (Exception e)
         {
-            WriteLine();
-            WriteException(e);
+            MarkupLine($"[red]Error:[/] {e.Message.EscapeMarkup()}");
             return 1;
         }
     }
