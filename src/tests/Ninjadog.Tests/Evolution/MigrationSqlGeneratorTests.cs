@@ -79,7 +79,10 @@ public class MigrationSqlGeneratorTests
     [InlineData("sqlserver", "ALTER TABLE [Items] ALTER COLUMN [Count] BIGINT NOT NULL;")]
     public void Generate_ChangedColumn(string provider, string expected)
     {
-        Migrate(Settings(provider, With("Count", "string")), Settings(provider, With("Count", "long", required: true))).ShouldBe([expected]);
+        var sql = Migrate(Settings(provider, With("Count", "string")), Settings(provider, With("Count", "long", required: true))).ShouldHaveSingleItem();
+
+        sql.ShouldEndWith(expected);
+        sql.Contains("fails if a row has no Count").ShouldBe(provider != "sqlite");
     }
 
     [Theory]
@@ -104,7 +107,7 @@ public class MigrationSqlGeneratorTests
         var before = AuthorAndBook.Replace("OneToMany", "OneWay");
 
         Migrate(Settings("postgresql", before), Settings("postgresql", AuthorAndBook))
-            .ShouldBe(["ALTER TABLE \"books\" ADD FOREIGN KEY (\"authorid\") REFERENCES \"authors\" (\"id\");"]);
+            .ShouldHaveSingleItem().ShouldEndWith("\nALTER TABLE \"books\" ADD FOREIGN KEY (\"authorid\") REFERENCES \"authors\" (\"id\");");
     }
 
     [Theory]
@@ -155,6 +158,79 @@ public class MigrationSqlGeneratorTests
         var after = Item.Replace("\"type\": \"string\"", "\"type\": \"string\", \"maxLength\": 5");
 
         Migrate(Settings("sqlite", Item), Settings("sqlite", after)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void Generate_WhatLosesDataOrCanFail_IsAWarning(string provider)
+    {
+        var item = Settings(provider, Item);
+        NinjadogSettings Count(string type, bool required = false) => Settings(provider, With("Count", type, required));
+
+        Warnings(item, Settings(provider, AuthorAndBook)).ShouldBe([false, false, true]);
+        Warnings(Count("int"), item).ShouldBe([true]);
+        Warnings(Count("int"), Count("int", required: true)).ShouldBe([true]);
+        Warnings(Count("long"), Count("int")).ShouldBe(provider == "sqlite" ? [] : [true]);
+        Warnings(Count("int"), Count("long")).ShouldBe(provider == "sqlite" ? [] : [false]);
+        Warnings(item, Settings(provider, Item.Replace("\"Id\"", "\"Code\""))).ShouldBe([true]);
+        Warnings(item, Settings(provider, Item.Replace("Guid", "int"))).ShouldBe([true]);
+
+        static IEnumerable<bool> Warnings(NinjadogSettings before, NinjadogSettings after)
+            => MigrationSqlGenerator.Generate(SchemaDiffer.Compare(before, after), after).Select(operation => operation.IsWarning);
+    }
+
+    [Fact]
+    public void Generate_RemovedParentOnSqlite_NeedsWork()
+    {
+        var book = """ "Book": { "properties": { "Id": { "type": "long", "isKey": true } } } """;
+
+        var sql = Migrate(Settings("sqlite", AuthorAndBook), Settings("sqlite", book));
+
+        sql.Count.ShouldBe(2);
+        sql.SelectMany(text => text.Split('\n')).ShouldAllBe(line => line.StartsWith("--"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void Generate_RemovedParentAndChild_DropsTheChildFirst(string provider)
+    {
+        var sql = Migrate(Settings(provider, AuthorAndBook), Settings(provider, string.Empty));
+
+        sql.Count.ShouldBe(2);
+        sql[0].ShouldContain("DROP TABLE IF EXISTS " + DatabaseProviderHelper.Quote("Books", provider));
+    }
+
+    [Fact]
+    public void Generate_SecondRelationshipWithTheSameForeignKey_ChangesNothing()
+    {
+        var after = AuthorAndBook.Replace(
+            "\"relationships\": {",
+            "\"relationships\": { \"Best\": { \"relatedEntity\": \"Book\", \"relationshipType\": \"OneToOne\" },");
+
+        Migrate(Settings("postgresql", AuthorAndBook), Settings("postgresql", after)).ShouldBeEmpty();
+        Migrate(Settings("postgresql", after), Settings("postgresql", AuthorAndBook)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("A,B,C", null)]
+    [InlineData("New,A,B", "\nUPDATE [Items] SET [State] = CASE [State] WHEN 0 THEN 1 WHEN 1 THEN 2 ELSE [State] END;")]
+    [InlineData("B,A", "\nUPDATE [Items] SET [State] = CASE [State] WHEN 0 THEN 1 WHEN 1 THEN 0 ELSE [State] END;")]
+    [InlineData("B", "\n-- UPDATE [Items] SET [State] = CASE [State] WHEN 0 THEN ? WHEN 1 THEN 0 ELSE [State] END;")]
+    public void Generate_EnumValuesMoved_UpdatesTheRows(string values, string? expected)
+    {
+        var before = Settings("sqlite", With("State", "Status"));
+        var after = before with { Enums = new() { ["Status"] = [.. values.Split(',')] } };
+
+        var sql = Migrate(before, after);
+
+        if (expected is null)
+        {
+            sql.ShouldBeEmpty();
+        }
+        else
+        {
+            sql.ShouldHaveSingleItem().ShouldEndWith(expected);
+        }
     }
 
     private static List<string> Migrate(NinjadogSettings before, NinjadogSettings after)

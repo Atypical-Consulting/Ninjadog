@@ -67,6 +67,12 @@ internal sealed class EvolveCommand
 
             RenderOperations(operations);
 
+            var warnings = operations.Count(operation => operation.IsWarning);
+            if (warnings > 0)
+            {
+                MarkupLine($"[yellow]Read the SQL before you run it: {warnings} of {operations.Count} operations can lose data, can fail, or need your work.[/]");
+            }
+
             if (settings.DryRun)
             {
                 WriteLine();
@@ -264,7 +270,7 @@ internal sealed class EvolveCommand
             parts.Add($"-{string.Join(", -", e.RemovedValues)}");
         }
 
-        return string.Join("; ", parts);
+        return parts.Count > 0 ? string.Join("; ", parts) : "order changed";
     }
 
     private static void RenderOperations(IReadOnlyList<MigrationOperation> operations)

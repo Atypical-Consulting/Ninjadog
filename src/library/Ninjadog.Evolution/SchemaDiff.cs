@@ -1,13 +1,17 @@
+using Ninjadog.Settings;
+
 namespace Ninjadog.Evolution;
 
 /// <summary>
 /// Represents the complete diff between two Ninjadog schema versions.
 /// This is the top-level result returned by <see cref="SchemaDiffer.Compare"/>.
 /// </summary>
+/// <param name="Previous">The settings before the changes, which describe the tables that exist.</param>
 /// <param name="EntityChanges">Changes to entities (added, removed, modified).</param>
 /// <param name="ConfigChanges">Changes to the global configuration.</param>
 /// <param name="EnumChanges">Changes to enum definitions.</param>
 public sealed record SchemaDiff(
+    NinjadogSettings Previous,
     IReadOnlyList<EntityDiff> EntityChanges,
     ConfigDiff ConfigChanges,
     IReadOnlyList<EnumDiff> EnumChanges)
@@ -37,9 +41,4 @@ public sealed record SchemaDiff(
     /// </summary>
     public IEnumerable<EntityDiff> ModifiedEntities =>
         EntityChanges.Where(e => e.Kind == ChangeKind.Modified);
-
-    /// <summary>
-    /// Gets a SchemaDiff with no changes.
-    /// </summary>
-    public static SchemaDiff None { get; } = new([], ConfigDiff.None, []);
 }

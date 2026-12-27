@@ -132,7 +132,9 @@ ninjadog evolve --name add_order_total
 
 The first run saves the current configuration as the baseline in `.ninjadog/state.json`: run it **before** your first change. Each later run compares with the saved state and writes a file such as `.ninjadog/migrations/001_20260101_add_order_total.sql`.
 
-`evolve` does not run the SQL. Read it first: removing a property gives a `DROP COLUMN`.
+`evolve` does not run the SQL. **Read it first.** An operation marked as a warning can lose data (`DROP COLUMN`, `DROP TABLE`), can fail on the rows you have (an optional property that becomes required), or is only a comment that says what you must do by hand. SQLite cannot change a column or a foreign key, so the table must be created again.
+
+When you insert, reorder or remove enum values, `evolve` writes the `UPDATE` that gives the stored rows their new numbers. Run it once only.
 
 ## update
 
