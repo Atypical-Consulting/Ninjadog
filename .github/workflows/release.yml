@@ -1,188 +1,90 @@
 name: Release
 
+# On every push to dev, release-please keeps one release PR up to date (CHANGELOG.md,
+# .release-please-manifest.json and <Version> in Directory.Build.props). Merging that PR tags vX.Y.Z
+# and creates the GitHub Release; `release_created` then gates the publish job in this same run. It
+# must be the same run: a tag created with GITHUB_TOKEN never triggers `on: push: tags`.
+#
+# Do not rename this file: the Trusted Publishing policy on nuget.org names `release.yml`.
 on:
   push:
-    tags: ['v*']
+    branches: [dev]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# Never cancel a run mid-tag: the tag and the manifest could be left half-applied.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   DOTNET_NOLOGO: true
-  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
 
 jobs:
-  publish:
+  release-please:
     runs-on: ubuntu-latest
-
-    # Job-level, so it must restate contents: write — a job-level block REPLACES the
-    # workflow-level one rather than adding to it, and the release steps below need it.
+    timeout-minutes: 15
     permissions:
       contents: write
-      id-token: write # request the GitHub OIDC token for NuGet Trusted Publishing
+      pull-requests: write
+      # release-please finds a merged release PR by its `autorelease: pending` label, which it creates.
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
+        id: release
+        with:
+          target-branch: dev
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
 
+  publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # attach the packages to the Release
+      id-token: write # GitHub OIDC token for NuGet Trusted Publishing
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: actions/setup-node@v6
         with:
-          dotnet-version: 10.0.x
-
-      - name: Restore dependencies
-        run: dotnet restore
-
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
-
-      - name: Install Playwright browsers
-        run: pwsh src/tests/Ninjadog.Tests.E2E/bin/Release/net10.0/playwright.ps1 install chromium
-
-      - name: Test
-        run: dotnet test --no-build --configuration Release --verbosity normal
-
-      - name: Pack
-        run: dotnet pack --no-build --configuration Release --output ./artifacts
-
-      - name: Verify artifacts
+          node-version: 26
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build, test and pack
         run: |
-          echo "Packages produced:"
-          ls -la ./artifacts/*.nupkg
-          test $(ls ./artifacts/*.nupkg | wc -l) -eq 1
-
-      # Trusted Publishing: exchanges the OIDC token (needs `id-token: write` above) for a NuGet
-      # key valid ~1 hour, so no long-lived secret is stored. Keep it adjacent to the push so the
-      # key cannot expire in between. Requires a Trusted Publishing policy on nuget.org naming
-      # this repository and `release.yml`, plus the NUGET_USER secret (the nuget.org profile name).
-      # Deliberately UNGUARDED: this workflow only runs on a v* tag, so a release is expected. A
-      # missing policy must fail loudly rather than skip and leave the tagged version unpublished
-      # behind a green check.
-      - name: NuGet login (OIDC -> short-lived key)
+          # web-ui runs npm ci and npm run build, and fails when the committed dist differs
+          dotnet run build.cs -- web-ui test test-e2e pack
+      - name: Check that the package version is the release's
+        run: test -f "artifacts/pkg/Ninjadog.${{ needs.release-please.outputs.version }}.nupkg"
+      # Exchanges the OIDC token for a NuGet key valid about one hour, so no long-lived key is stored.
+      # Needs a policy on nuget.org naming this repository and `release.yml`, plus the NUGET_USER secret
+      # (the nuget.org profile name). Unguarded on purpose: a release that cannot publish must be red.
+      - name: NuGet login (OIDC to short-lived key)
         id: nuget-login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ secrets.NUGET_USER }}
-
-      - name: Push to NuGet
-        run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
-
-      - name: Publish self-contained binaries
-        run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF#refs/tags/v}"
-
-          for rid in osx-arm64 osx-x64 linux-x64 linux-arm64; do
-            echo "Publishing for ${rid}..."
-            dotnet publish src/tools/Ninjadog.CLI/Ninjadog.CLI.csproj \
-              --configuration Release \
-              --runtime "${rid}" \
-              --self-contained \
-              -p:PublishSingleFile=true \
-              -p:PublishTrimmed=true \
-              -p:DebugType=none \
-              -p:DebugSymbols=false \
-              --output "./dist/${rid}"
-
-            tar -czf "./dist/ninjadog-${VERSION}-${rid}.tar.gz" \
-              -C "./dist/${rid}" ninjadog
-          done
-
-      - name: Compute checksums
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum ninjadog-*.tar.gz > checksums.txt
-          echo "Checksums:"
-          cat checksums.txt
-
-      - name: Upload checksums
-        uses: actions/upload-artifact@v7
-        with:
-          name: checksums
-          path: dist/checksums.txt
-
-      - name: Generate changelog
-        id: changelog
-        run: |
-          set -euo pipefail
-          CURRENT_TAG="${GITHUB_REF#refs/tags/}"
-          PREVIOUS_TAG=$(git tag --sort=-v:refname | grep -v "^${CURRENT_TAG}$" | head -n 1)
-
-          echo "Current tag: ${CURRENT_TAG}"
-          echo "Previous tag: ${PREVIOUS_TAG}"
-
-          if [ -z "$PREVIOUS_TAG" ]; then
-            CHANGELOG=$(git log --pretty=format:"- %s (%h)" "${CURRENT_TAG}")
-          else
-            CHANGELOG=$(git log --pretty=format:"- %s (%h)" "${PREVIOUS_TAG}..${CURRENT_TAG}")
-          fi
-
-          echo "$CHANGELOG" > changelog.txt
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          body_path: changelog.txt
-          files: |
-            ./artifacts/*.nupkg
-            ./dist/ninjadog-*.tar.gz
-            ./dist/checksums.txt
-          generate_release_notes: true
-
-  update-homebrew:
-    needs: publish
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Download checksums
-        uses: actions/download-artifact@v8
-        with:
-          name: checksums
-
-      - name: Update Homebrew formula
+      # Sends the .snupkg that sits beside the .nupkg too.
+      - name: Push to nuget.org
+        run: >-
+          dotnet nuget push artifacts/pkg/*.nupkg
+          --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+      - name: Attach the packages to the GitHub Release
         env:
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF#refs/tags/v}"
-
-          # Extract SHA256 values from checksums
-          SHA_OSX_ARM64=$(awk '/ninjadog-.*-osx-arm64\.tar\.gz/{print $1}' checksums.txt)
-          SHA_OSX_X64=$(awk '/ninjadog-.*-osx-x64\.tar\.gz/{print $1}' checksums.txt)
-          SHA_LINUX_X64=$(awk '/ninjadog-.*-linux-x64\.tar\.gz/{print $1}' checksums.txt)
-          SHA_LINUX_ARM64=$(awk '/ninjadog-.*-linux-arm64\.tar\.gz/{print $1}' checksums.txt)
-
-          # Validate all checksums were extracted
-          for var in SHA_OSX_ARM64 SHA_OSX_X64 SHA_LINUX_X64 SHA_LINUX_ARM64; do
-            if [ -z "${!var}" ]; then
-              echo "ERROR: Failed to extract checksum for ${var}"
-              exit 1
-            fi
-          done
-
-          # Generate formula from template
-          sed \
-            -e "s|{{VERSION}}|${VERSION}|g" \
-            -e "s|{{SHA256_OSX_ARM64}}|${SHA_OSX_ARM64}|g" \
-            -e "s|{{SHA256_OSX_X64}}|${SHA_OSX_X64}|g" \
-            -e "s|{{SHA256_LINUX_X64}}|${SHA_LINUX_X64}|g" \
-            -e "s|{{SHA256_LINUX_ARM64}}|${SHA_LINUX_ARM64}|g" \
-            homebrew/formula-template.rb > ninjadog.rb
-
-          # Push to homebrew-tap repo
-          git clone https://github.com/Atypical-Consulting/homebrew-tap.git tap-repo
-          cd tap-repo
-          git remote set-url origin "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/Atypical-Consulting/homebrew-tap.git"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          mkdir -p Formula
-          cp ../ninjadog.rb Formula/ninjadog.rb
-          git add Formula/ninjadog.rb
-          git commit -m "Update ninjadog to ${VERSION}"
-          git push
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.release-please.outputs.tag_name }}" artifacts/pkg/*.nupkg artifacts/pkg/*.snupkg --clobber

@@ -1,0 +1,67 @@
+<Project>
+
+  <!-- The only file of this name in the tree, and it imports nothing (ADRs 0041, 0042). -->
+
+  <PropertyGroup Label="General">
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- release-please writes this value (release-please-config.json): never edit it by hand. -->
+    <Version>1.4.0</Version> <!-- x-release-please-version -->
+    <!-- Literal, from the project name: the SDK sets IsTestProject after this file is read. -->
+    <IsTestProject Condition="$(MSBuildProjectName.Contains('Tests'))">true</IsTestProject>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Code analysis">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>8.0-recommended</AnalysisLevel>
+    <!-- Every IDE rule is on; .editorconfig switches off the ones this code does not follow. -->
+    <AnalysisModeStyle>All</AnalysisModeStyle>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Reproducible build">
+    <Deterministic>true</Deterministic>
+    <!-- CI only: a local build keeps its local paths for debugging. -->
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <!-- Only Ninjadog.CLI is packable. -->
+  <PropertyGroup Label="Packaging">
+    <IsPackable>false</IsPackable>
+    <Description>Ninjadog: One config. Full REST API. Zero boilerplate.</Description>
+    <Authors>Philippe Matray</Authors>
+    <Copyright>Philippe Matray</Copyright>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/Atypical-Consulting/ninjadog</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Atypical-Consulting/ninjadog</PackageProjectUrl>
+    <PackageReleaseNotes>https://github.com/Atypical-Consulting/ninjadog/releases</PackageReleaseNotes>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>logo.png</PackageIcon>
+    <PackageTags>code-generation, scaffolding, crud, rest-api, web-api, dotnet, dotnet-tool</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- Not for build.cs, a file-based program that also reads this file. -->
+  <ItemGroup Label="Analyzers" Condition="'$(FileBasedProgram)' != 'true'">
+    <PackageReference Include="StyleCop.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Roslynator.Analyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" Link="Properties/stylecop.json" />
+  </ItemGroup>
+
+  <ItemGroup Label="Tests" Condition="'$(IsTestProject)' == 'true'">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Verify.XUnit" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

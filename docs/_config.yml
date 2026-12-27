@@ -47,3 +47,4 @@ footer_content: "Built with care by <a href=\"https://github.com/Atypical-Consul
 exclude:
   - Gemfile
   - Gemfile.lock
+  - adr # architecture decision records: for the repository, not the site

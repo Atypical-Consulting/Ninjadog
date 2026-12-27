@@ -1,0 +1,9 @@
+# Text files are stored and checked out with LF, whatever the contributor's Git settings:
+# the *.verified.txt snapshots and the generated code are compared byte for byte.
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+
+# Written by vite and compared with a fresh build in CI: never normalized, hidden from reviews.
+src/tools/Ninjadog.CLI/WebUI/dist/** -text linguist-generated

@@ -1,11 +1,15 @@
 name: CI
 
+# build.cs holds the steps; `dotnet run build.cs -- <targets>` runs them on any machine.
 on:
   push:
     branches: [dev]
+  # No branch filter: a pull request is built whatever its base.
   pull_request:
-    branches: [dev]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,62 +17,52 @@ concurrency:
 
 env:
   DOTNET_NOLOGO: true
-  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
 
 jobs:
-  build-and-test:
+  # Fails when the committed WebUI/dist, which the CLI embeds, is not what its sources build.
+  web-ui:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      # Ninjadog.CLI embarque WebUI/dist/** en EmbeddedResource, et dist/ est
-      # committé. Un bump de dépendance JS ne change donc RIEN de ce qui est
-      # livré tant que le bundle n'est pas régénéré — la CI reste verte et la
-      # vulnérabilité reste dans le binaire. Mesuré le 2026-07-26 : dist/ datait
-      # du 15 mars alors que package.json avait été bumpé depuis.
-      # Cette étape reconstruit le bundle et échoue s'il diffère du committé.
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: src/tools/Ninjadog.CLI/WebUI/package-lock.json
-
-      - name: Rebuild WebUI bundle
-        working-directory: src/tools/Ninjadog.CLI/WebUI
-        run: |
-          npm ci
-          npm run build
-
-      - name: Verify the committed WebUI bundle is up to date
-        run: |
-          # --porcelain couvre aussi les fichiers NON SUIVIS : vite nomme ses
-          # assets par hash, donc un bundle modifié apparaît comme une
-          # suppression + un ajout non suivi, que `git diff` seul ne voit pas.
-          changes=$(git status --porcelain -- src/tools/Ninjadog.CLI/WebUI/dist)
-          if [ -n "$changes" ]; then
-            echo "::error::WebUI/dist est périmé : il ne correspond plus aux sources ni au lockfile."
-            echo "Correctif : npm ci && npm run build dans src/tools/Ninjadog.CLI/WebUI, puis committer dist/."
-            echo "$changes"
-            exit 1
-          fi
-          echo "dist/ est à jour."
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - name: Rebuild WebUI/dist and compare
+        run: |
+          # npm ci, npm run build, then git status on dist
+          dotnet run build.cs -- web-ui
 
-      - name: Restore dependencies
-        run: dotnet restore
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      # 11 builds and runs Ninjadog; the apps it generates target .NET 10.
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet run build.cs -- test pack
+      - name: The packed tool installs and runs
+        run: |
+          dotnet tool install Ninjadog --tool-path "$RUNNER_TEMP/tool" --source artifacts/pkg
+          "$RUNNER_TEMP/tool/ninjadog" --help
 
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
-
-      - name: Install Playwright browsers
-        run: pwsh src/tests/Ninjadog.Tests.E2E/bin/Release/net10.0/playwright.ps1 install chromium
-
-      - name: Test
-        run: dotnet test --no-build --configuration Release --verbosity normal
+  test-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet run build.cs -- test-e2e
