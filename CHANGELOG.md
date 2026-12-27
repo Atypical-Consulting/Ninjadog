@@ -19,7 +19,6 @@ Releases 1.0.4 to 1.4.0 are described on the [releases page](https://github.com/
 ### Features
 
 * a deterministic generator that agents can call ([#409](https://github.com/Atypical-Consulting/Ninjadog/issues/409)) ([f991a13](https://github.com/Atypical-Consulting/Ninjadog/commit/f991a1388d5911134a45147eaf45fbaa97c9822e))
-* add Homebrew distribution support ([#334](https://github.com/Atypical-Consulting/Ninjadog/issues/334)) ([8284736](https://github.com/Atypical-Consulting/Ninjadog/commit/82847368f7163ed0fee4968dbae07b9dc856b834))
 * **cli:** add --json, --check and --version ([f991a13](https://github.com/Atypical-Consulting/Ninjadog/commit/f991a1388d5911134a45147eaf45fbaa97c9822e))
 * **cli:** add `docs` command to open documentation website ([#333](https://github.com/Atypical-Consulting/Ninjadog/issues/333)) ([de77ed4](https://github.com/Atypical-Consulting/Ninjadog/commit/de77ed440b3433e07b903c12e63aed277f6c56ec))
 * every generated entity is private by default ([#410](https://github.com/Atypical-Consulting/Ninjadog/issues/410)) ([27c99d1](https://github.com/Atypical-Consulting/Ninjadog/commit/27c99d1c3bc87ddef050858b0ca71e281b158ebb))
