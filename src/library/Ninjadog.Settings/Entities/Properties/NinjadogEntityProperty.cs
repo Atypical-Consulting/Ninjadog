@@ -19,6 +19,6 @@ public record NinjadogEntityProperty(
     bool Required = false,
     int? MaxLength = null,
     int? MinLength = null,
-    int? Min = null,
-    int? Max = null,
+    decimal? Min = null,
+    decimal? Max = null,
     string? Pattern = null);

@@ -1,5 +1,4 @@
 import { useConfigStore } from '../store/config-store';
-import { useChatStore } from '../store/chat-store';
 import { useUiStore } from '../store/ui-store';
 
 export default function Header() {
@@ -18,8 +17,6 @@ export default function Header() {
   const connected = useUiStore((s) => s.connected);
   const showReconnected = useUiStore((s) => s.showReconnected);
   const showBuildConsole = useUiStore((s) => s.showBuildConsole);
-  const toggleChat = useChatStore((s) => s.toggle);
-  const chatOpen = useChatStore((s) => s.open);
 
   const handleSave = async () => {
     try {
@@ -125,16 +122,6 @@ export default function Header() {
         <button id="btn-shortcuts" className="header-btn-icon" title="Keyboard Shortcuts (?)" onClick={toggleShortcuts}>
           {/* Keyboard icon */}
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" ry="2" /><path d="M6 8h.001" /><path d="M10 8h.001" /><path d="M14 8h.001" /><path d="M18 8h.001" /><path d="M6 12h.001" /><path d="M10 12h.001" /><path d="M14 12h.001" /><path d="M18 12h.001" /><path d="M8 16h8" /></svg>
-        </button>
-        <button
-          id="btn-ai"
-          className={`header-btn-icon${chatOpen ? ' header-btn-icon-active' : ''}`}
-          title="AI Assistant (Ctrl+Shift+A)"
-          onClick={toggleChat}
-          style={chatOpen ? { color: 'var(--accent)', borderColor: 'var(--accent)', background: 'var(--accent-dim)' } : undefined}
-        >
-          {/* Chat/message bubble icon */}
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 10h.01" /><path d="M12 10h.01" /><path d="M16 10h.01" /></svg>
         </button>
         <div className="header-separator" />
 

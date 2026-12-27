@@ -27,7 +27,7 @@ public sealed class DomainToDtoMapperTemplate
     private static string GenerateToModelDtoMethods(NinjadogEntityWithKey entity)
     {
         var st = entity.StringTokens;
-        var properties = PropertyMappingGenerator.GenerateFromDomainMappings(entity, st.VarModel, 3);
+        var properties = PropertyMappingGenerator.Generate(entity, st.VarModel, 12);
 
         return $$"""
 

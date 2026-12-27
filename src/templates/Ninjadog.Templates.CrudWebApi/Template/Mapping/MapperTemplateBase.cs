@@ -25,6 +25,8 @@ public abstract class MapperTemplateBase
 
               {{WriteFileScopedNamespace(ns)}}
 
+              {{string.Join("\n", entities.Select(e => e.GenerateDomainAlias()))}}
+
               public static class {{className}}
               {
                   {{methods}}

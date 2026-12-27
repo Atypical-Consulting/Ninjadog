@@ -1,3 +1,5 @@
+using Ninjadog.Templates.CrudWebAPI.Template.Database;
+
 namespace Ninjadog.Templates.CrudWebAPI.Template.Repositories;
 
 /// <summary>
@@ -6,4 +8,10 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Repositories;
 internal readonly record struct SqlGenerationContext(
     bool SoftDelete,
     bool Auditing,
-    string Provider);
+    string Provider)
+{
+    internal string Quote(string name)
+    {
+        return DatabaseProviderHelper.Quote(name, Provider);
+    }
+}

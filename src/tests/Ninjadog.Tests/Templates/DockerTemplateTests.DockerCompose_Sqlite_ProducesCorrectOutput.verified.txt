@@ -8,8 +8,8 @@
     volumes:
       - app-data:/app/data
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
-      - Database__ConnectionString=Data Source=/app/data/TestApp.db
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__ConnectionString: "Data Source=/app/data/TestApp.db"
 
 volumes:
   app-data:

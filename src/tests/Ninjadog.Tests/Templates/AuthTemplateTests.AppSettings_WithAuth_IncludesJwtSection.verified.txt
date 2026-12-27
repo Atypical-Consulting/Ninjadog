@@ -3,7 +3,6 @@
     "ConnectionString": "Data Source=./TestApp.db"
   },
   "Jwt": {
-    "Secret": "YOUR-SECRET-KEY-MIN-32-CHARACTERS-LONG-REPLACE-IN-PRODUCTION",
     "Issuer": "https://localhost",
     "Audience": "api",
     "ExpirationMinutes": 60
@@ -35,7 +34,7 @@
         }
       }
     ],
-    "Enrich": ["FromLogContext", "WithMachineName", "WithThreadId"]
+    "Enrich": ["FromLogContext"]
   },
   "AllowedHosts": "*"
 }

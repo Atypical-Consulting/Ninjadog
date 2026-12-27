@@ -2,11 +2,12 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.IntegrationTests;
 
 /// <summary>
 /// This template generates a per-entity integration test class that exercises
-/// the full CRUD lifecycle (Create, GetAll, Get, Update, Delete) via HTTP.
+/// the CRUD endpoints (Create, GetAll, Get, Update, Delete) via HTTP.
 /// </summary>
 public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
 {
-    private string _testNamespace = string.Empty;
+    private List<NinjadogEntityWithKey> _entities = [];
+    private NinjadogVersioningConfiguration? _versioning;
 
     /// <inheritdoc />
     public override string Name => "EntityIntegrationTest";
@@ -14,8 +15,8 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
     /// <inheritdoc />
     public override IEnumerable<NinjadogContentFile> GenerateMany(NinjadogSettings ninjadogSettings)
     {
-        var projectName = ninjadogSettings.Config.Name;
-        _testNamespace = $"{projectName}.IntegrationTests";
+        _entities = ninjadogSettings.Entities.FromKeys();
+        _versioning = ninjadogSettings.Config.Versioning;
         return base.GenerateMany(ninjadogSettings);
     }
 
@@ -27,14 +28,13 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
         var entityKey = entity.Properties.GetEntityKey();
         var fileName = $"{st.Model}EndpointTests.cs";
 
-        // Derive namespace locally so standalone calls work correctly
-        var testNamespace = string.IsNullOrEmpty(_testNamespace)
-            ? $"{rootNamespace.Split('.')[0]}.IntegrationTests"
-            : _testNamespace;
+        var parents = new List<(string Key, string Variable, string Code)>();
+        var create = GenerateCreateRequest(entity, parents, []);
 
-        var nonKeyProps = entity.Properties
-            .Where(p => !p.Value.IsKey)
-            .ToList();
+        // Without a valid sample there is no request to send, but the test still shows up as skipped.
+        var fact = create is null || entity.Properties.FromKeys().Exists(p => SampleValues.Get(p, updated: true) is null)
+            ? "[Fact(Skip = \"No sample value matches the validation rules: write the requests by hand.\")]"
+            : "[Fact]";
 
         var content =
             $$"""
@@ -43,157 +43,87 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
               using System.Net.Http.Json;
               using {{rootNamespace}}.Contracts.Requests;
               using {{rootNamespace}}.Contracts.Responses;
-              using FluentAssertions;
               using Xunit;
 
-              {{WriteFileScopedNamespace(testNamespace)}}
+              {{WriteFileScopedNamespace($"{rootNamespace}.IntegrationTests")}}
 
               /// <summary>
               /// Integration tests for the {{st.Model}} CRUD endpoints.
-              /// Tests the full lifecycle: Create → GetAll → Get → Update → Delete.
               /// </summary>
               public class {{st.Model}}EndpointTests : IntegrationTestBase
               {
-                  private const string BaseUrl = "{{st.ModelEndpoint}}";
+                  private const string BaseUrl = {{CSharp.Literal(EntityCode.GetUrl(st.ModelEndpoint, _versioning))}};
 
-                  public {{st.Model}}EndpointTests(CustomWebApplicationFactory factory)
-                      : base(factory)
-                  {
-                  }
-
-                  [Fact]
+                  {{fact}}
                   public async Task Create{{st.Model}}_WithValidRequest_ReturnsCreated()
                   {
-                      // Arrange
-                      var request = {{GenerateRequestObject(nonKeyProps, st.ClassCreateModelRequest, "create")}};
+                      var request = await NewCreateRequestAsync();
 
-                      // Act
                       var response = await Client.PostAsJsonAsync(BaseUrl, request);
 
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.Created);
-                      var created = await DeserializeAsync<{{st.ClassModelResponse}}>(response);
-                      created.Should().NotBeNull();
-              {{GenerateAssertions(nonKeyProps, "created", "create")}}
+                      Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+                      var created = await ReadAsync<{{st.ClassModelResponse}}>(response);
+                      var stored = await Client.GetFromJsonAsync<{{st.ClassModelResponse}}>(response.Headers.Location);
+                      Assert.Equal(created.{{entityKey.PascalKey}}, stored!.{{entityKey.PascalKey}});
+              {{GenerateAssertions(entity)}}
                   }
 
-                  [Fact]
+                  {{fact}}
                   public async Task GetAll{{st.Models}}_AfterCreating_ReturnsCollection()
                   {
-                      // Arrange
-                      var request = {{GenerateRequestObject(nonKeyProps, st.ClassCreateModelRequest, "create")}};
-                      await Client.PostAsJsonAsync(BaseUrl, request);
+                      await CreateAsync<{{st.ClassModelResponse}}>(BaseUrl, await NewCreateRequestAsync());
 
-                      // Act
-                      var response = await Client.GetAsync(BaseUrl);
+                      var result = await Client.GetFromJsonAsync<{{st.ClassGetAllModelsResponse}}>(BaseUrl);
 
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.OK);
-                      var result = await DeserializeAsync<{{st.ClassGetAllModelsResponse}}>(response);
-                      result.Should().NotBeNull();
-                      result!.{{st.Models}}.Should().NotBeEmpty();
+                      Assert.NotEmpty(result!.{{st.Models}});
                   }
 
-                  [Fact]
-                  public async Task Get{{st.Model}}_WithValidId_ReturnsEntity()
-                  {
-                      // Arrange
-                      var request = {{GenerateRequestObject(nonKeyProps, st.ClassCreateModelRequest, "create")}};
-                      var createResponse = await Client.PostAsJsonAsync(BaseUrl, request);
-                      var created = await DeserializeAsync<{{st.ClassModelResponse}}>(createResponse);
-
-                      // Act
-                      var response = await Client.GetAsync($"{BaseUrl}/{created!.{{entityKey.Key}}}");
-
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.OK);
-                      var result = await DeserializeAsync<{{st.ClassModelResponse}}>(response);
-                      result.Should().NotBeNull();
-                      result!.{{entityKey.Key}}.Should().Be(created.{{entityKey.Key}});
-                  }
-
-                  [Fact]
-                  public async Task Get{{st.Model}}_WithInvalidId_ReturnsNotFound()
-                  {
-                      // Act
-                      var response = await Client.GetAsync($"{BaseUrl}/{{GenerateInvalidId(entityKey.Type)}}");
-
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-                  }
-
-                  [Fact]
+                  {{fact}}
                   public async Task Update{{st.Model}}_WithValidRequest_ReturnsOk()
                   {
-                      // Arrange
-                      var createRequest = {{GenerateRequestObject(nonKeyProps, st.ClassCreateModelRequest, "create")}};
-                      var createResponse = await Client.PostAsJsonAsync(BaseUrl, createRequest);
-                      var created = await DeserializeAsync<{{st.ClassModelResponse}}>(createResponse);
+                      var created = await CreateAsync<{{st.ClassModelResponse}}>(BaseUrl, await NewCreateRequestAsync());
+                      var url = UrlOf(BaseUrl, created.{{entityKey.PascalKey}});
+                      var request = {{GenerateUpdateRequest(entity)}};
 
-                      var updateRequest = {{GenerateRequestObject(nonKeyProps, st.ClassUpdateModelRequest, "update")}};
+                      var response = await Client.PutAsJsonAsync(url, request);
 
-                      // Act
-                      var response = await Client.PutAsJsonAsync(
-                          $"{BaseUrl}/{created!.{{entityKey.Key}}}", updateRequest);
-
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.OK);
-                      var updated = await DeserializeAsync<{{st.ClassModelResponse}}>(response);
-                      updated.Should().NotBeNull();
-              {{GenerateAssertions(nonKeyProps, "updated", "update")}}
+                      Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                      var stored = await Client.GetFromJsonAsync<{{st.ClassModelResponse}}>(url);
+                      Assert.Equal(created.{{entityKey.PascalKey}}, stored!.{{entityKey.PascalKey}});
+              {{GenerateAssertions(entity)}}
                   }
 
-                  [Fact]
+                  {{fact}}
                   public async Task Delete{{st.Model}}_WithValidId_ReturnsNoContent()
                   {
-                      // Arrange
-                      var request = {{GenerateRequestObject(nonKeyProps, st.ClassCreateModelRequest, "create")}};
-                      var createResponse = await Client.PostAsJsonAsync(BaseUrl, request);
-                      var created = await DeserializeAsync<{{st.ClassModelResponse}}>(createResponse);
+                      var created = await CreateAsync<{{st.ClassModelResponse}}>(BaseUrl, await NewCreateRequestAsync());
+                      var url = UrlOf(BaseUrl, created.{{entityKey.PascalKey}});
 
-                      // Act
-                      var response = await Client.DeleteAsync($"{BaseUrl}/{created!.{{entityKey.Key}}}");
+                      var response = await Client.DeleteAsync(url);
 
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+                      Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                      Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync(url)).StatusCode);
                   }
 
                   [Fact]
-                  public async Task Delete{{st.Model}}_WithInvalidId_ReturnsNotFound()
+                  public async Task Get{{st.Model}}_WithUnknownId_ReturnsNotFound()
                   {
-                      // Act
-                      var response = await Client.DeleteAsync($"{BaseUrl}/{{GenerateInvalidId(entityKey.Type)}}");
+                      var response = await Client.GetAsync(UrlOf(BaseUrl, {{GenerateUnknownKey(entityKey)}}));
 
-                      // Assert
-                      response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+                      Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                   }
 
                   [Fact]
-                  public async Task FullCrudLifecycle_{{st.Model}}_WorksEndToEnd()
+                  public async Task Delete{{st.Model}}_WithUnknownId_ReturnsNotFound()
                   {
-                      // Create
-                      var createRequest = {{GenerateRequestObject(nonKeyProps, st.ClassCreateModelRequest, "create")}};
-                      var createResponse = await Client.PostAsJsonAsync(BaseUrl, createRequest);
-                      createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-                      var created = await DeserializeAsync<{{st.ClassModelResponse}}>(createResponse);
+                      var response = await Client.DeleteAsync(UrlOf(BaseUrl, {{GenerateUnknownKey(entityKey)}}));
 
-                      // Read
-                      var getResponse = await Client.GetAsync($"{BaseUrl}/{created!.{{entityKey.Key}}}");
-                      getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+                      Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+                  }
 
-                      // Update
-                      var updateRequest = {{GenerateRequestObject(nonKeyProps, st.ClassUpdateModelRequest, "update")}};
-                      var updateResponse = await Client.PutAsJsonAsync(
-                          $"{BaseUrl}/{created.{{entityKey.Key}}}", updateRequest);
-                      updateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-
-                      // Delete
-                      var deleteResponse = await Client.DeleteAsync($"{BaseUrl}/{created.{{entityKey.Key}}}");
-                      deleteResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-                      // Verify deleted
-                      var verifyResponse = await Client.GetAsync($"{BaseUrl}/{created.{{entityKey.Key}}}");
-                      verifyResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+                  private async Task<{{st.ClassCreateModelRequest}}> NewCreateRequestAsync()
+                  {
+              {{string.Concat(parents.Select(x => x.Code))}}        {{(parents.Count == 0 ? "await Task.CompletedTask;\n        " : string.Empty)}}return {{create ?? $"await Task.FromException<{st.ClassCreateModelRequest}>(new NotImplementedException())"}};
                   }
               }
               """;
@@ -201,85 +131,105 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
         return CreateNinjadogContentFile(fileName, content);
     }
 
-    private static string GenerateRequestObject(
-        List<KeyValuePair<string, NinjadogEntityProperty>> nonKeyProps,
-        string className,
-        string variant)
+    private static string GenerateAssertions(NinjadogEntityWithKey entity)
     {
-        if (nonKeyProps.Count == 0)
-        {
-            return $"new {className}()";
-        }
+        var assertions = entity.Properties.FromKeys()
+            .Where(p => !p.IsKey)
+            .Select(p => $"        Assert.Equal(request.{p.PascalKey}, stored.{p.PascalKey});");
 
-        IndentedStringBuilder sb = new(0);
-        sb.Append($"new {className}")
-            .AppendLine()
-            .AppendLine("        {");
-
-        for (var i = 0; i < nonKeyProps.Count; i++)
-        {
-            var (key, prop) = nonKeyProps[i];
-            var value = GetSampleValue(prop.Type, key, variant);
-            var comma = i < nonKeyProps.Count - 1 ? "," : string.Empty;
-            sb.AppendLine($"            {key} = {value}{comma}");
-        }
-
-        sb.Append("        }");
-
-        return sb.ToString();
+        return string.Join("\n", assertions);
     }
 
-    private static string GenerateAssertions(
-        List<KeyValuePair<string, NinjadogEntityProperty>> nonKeyProps,
-        string targetVariable,
-        string variant)
+    private static string GenerateUnknownKey(NinjadogEntityPropertyWithKey key)
     {
-        var assertProps = nonKeyProps.Take(2).ToList();
-
-        if (assertProps.Count == 0)
+        return CSharp.TypeName(key.Type) switch
         {
-            return string.Empty;
-        }
-
-        IndentedStringBuilder sb = new(0);
-
-        foreach (var (key, prop) in assertProps)
-        {
-            var value = GetSampleValue(prop.Type, key, variant);
-            sb.AppendLine($"        {targetVariable}!.{key}.Should().Be({value});");
-        }
-
-        return sb.ToString();
-    }
-
-    private static string GenerateInvalidId(string keyType)
-    {
-        return keyType switch
-        {
-            "Guid" => "{Guid.Empty}",
-            "Int32" => "999999",
-            "Int64" => "999999",
-            _ => "{\"nonexistent\"}"
+            "Guid" => "Guid.Empty",
+            "int" => "int.MaxValue",
+            "long" => "long.MaxValue",
+            _ => "\"nonexistent\""
         };
     }
 
-    private static string GetSampleValue(string type, string propertyName, string variant)
+    private static string GenerateObject(string className, IEnumerable<string> assignments)
     {
-        var isUpdate = variant == "update";
-        var suffix = isUpdate ? " Updated" : string.Empty;
+        return $$"""
+                 new {{className}}
+                         {
+                             {{string.Join(",\n            ", assignments)}}
+                         }
+                 """;
+    }
 
-        return type switch
+    private string GenerateUpdateRequest(NinjadogEntityWithKey entity)
+    {
+        // The update keeps the parents: they are the only ones that exist.
+        var foreignKeys = entity.GetParents(_entities).ConvertAll(x => x.ForeignKey.Key);
+
+        return GenerateObject(
+            entity.StringTokens.ClassUpdateModelRequest,
+            entity.Properties.FromKeys()
+                .Where(p => !p.IsKey)
+                .Select(p => foreignKeys.Contains(p.Key)
+                    ? $"{p.PascalKey} = created.{p.PascalKey}"
+                    : $"{p.PascalKey} = {SampleValues.Get(p, updated: true)?.CSharp ?? "default!"}"));
+    }
+
+    /// <summary>
+    /// Generates a create request and, before it, the statements that create the parents it refers to.
+    /// Returns null when no valid request is known.
+    /// </summary>
+    private string? GenerateCreateRequest(
+        NinjadogEntityWithKey entity, List<(string Key, string Variable, string Code)> statements, List<string> path)
+    {
+        var parents = entity.GetParents(_entities);
+        var assignments = new List<string>();
+        List<string> childPath = [.. path, entity.Key];
+
+        foreach (var p in entity.Properties.FromKeys().Where(p => !p.IsKey || entity.HasClientKey()))
         {
-            "String" or "string" => $"\"Test {propertyName}{suffix}\"",
-            "Bool" or "bool" or "Boolean" => isUpdate ? "true" : "false",
-            "Int32" or "int" => isUpdate ? "42" : "1",
-            "Int64" or "long" => isUpdate ? "42L" : "1L",
-            "Decimal" or "decimal" => isUpdate ? "99.99m" : "19.99m",
-            "DateTime" => isUpdate
-                ? "DateTime.UtcNow.AddDays(7)"
-                : "DateTime.UtcNow.AddDays(1)",
-            "Guid" => "Guid.NewGuid()",
-            _ => $"default({type})"
-        };
+            var parent = parents.Find(x => x.ForeignKey.Key == p.Key).Parent;
+
+            if (parent is null)
+            {
+                if (SampleValues.Get(p) is not { } sample)
+                {
+                    return null;
+                }
+
+                assignments.Add($"{p.PascalKey} = {sample.CSharp}");
+            }
+            else if (!childPath.Contains(parent.Key))
+            {
+                var variable = statements.Find(x => x.Key == parent.Key).Variable;
+
+                if (variable is null)
+                {
+                    if (GenerateCreateRequest(parent, statements, childPath) is not { } request)
+                    {
+                        return null;
+                    }
+
+                    var st = parent.StringTokens;
+                    variable = $"{st.VarModel}{statements.Count + 1}";
+                    statements.Add((parent.Key, variable, $"""
+                                                                   var {variable} = await CreateAsync<{st.ClassModelResponse}>(
+                                                                       {CSharp.Literal(EntityCode.GetUrl(st.ModelEndpoint, _versioning))},
+                                                                       {request});
+
+
+                                                           """));
+                }
+
+                assignments.Add($"{p.PascalKey} = {variable}.{parent.Properties.GetEntityKey().PascalKey}");
+            }
+            else if (p.Required)
+            {
+                // The first record of a cycle cannot satisfy its own foreign key.
+                return null;
+            }
+        }
+
+        return GenerateObject(entity.StringTokens.ClassCreateModelRequest, assignments);
     }
 }

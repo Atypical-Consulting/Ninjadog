@@ -31,8 +31,10 @@ public sealed class UpdateSummaryTemplate
     protected override string GenerateResponseLines(StringTokens st)
     {
         return $$"""
-                         Response<{{st.ClassModelResponse}}>(201, "{{st.ModelHumanized}} was successfully updated");
+                         Response<{{st.ClassModelResponse}}>(200, "{{st.ModelHumanized}} was successfully updated");
                          Response<Microsoft.AspNetCore.Mvc.ProblemDetails>(400, "The request did not pass validation checks");
+                         Response(404, "The {{st.ModelHumanized}} was not found in the system");
+                         Response<Microsoft.AspNetCore.Mvc.ProblemDetails>(409, "A related record does not exist");
                  """;
     }
 

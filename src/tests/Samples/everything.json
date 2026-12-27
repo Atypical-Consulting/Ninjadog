@@ -1,0 +1,85 @@
+{
+  "config": {
+    "name": "Everything",
+    "version": "1.0.0",
+    "description": "It's \"quoted\" \\ {x} $y <b>",
+    "rootNamespace": "Everything.Api",
+    "auth": {"issuer": "https://i\"s", "audience": "api", "roles": ["Admin", "Us\"er"]},
+    "versioning": {"defaultVersion": 1},
+    "cors": {"origins": ["https://a.example"]},
+    "features": {"softDelete": true, "auditing": true}
+  },
+  "entities": {
+    "Thing": {
+      "properties": {
+        "Id": {"type": "int", "isKey": true},
+        "SOpt": {"type": "string"},
+        "IOpt": {"type": "int"},
+        "LOpt": {"type": "long"},
+        "FOpt": {"type": "float"},
+        "DOpt": {"type": "double"},
+        "MOpt": {"type": "decimal"},
+        "BOpt": {"type": "bool"},
+        "GOpt": {"type": "Guid"},
+        "DtOpt": {"type": "DateTime"},
+        "DtoOpt": {"type": "DateTimeOffset"},
+        "DoOpt": {"type": "DateOnly"},
+        "ToOpt": {"type": "TimeOnly"},
+        "ByOpt": {"type": "byte[]"},
+        "EOpt": {"type": "Priority"}
+      }
+    },
+    "Strict": {
+      "properties": {
+        "Id": {"type": "Guid", "isKey": true},
+        "SReq": {"type": "string", "required": true},
+        "IReq": {"type": "int", "required": true},
+        "LReq": {"type": "long", "required": true},
+        "FReq": {"type": "float", "required": true},
+        "DReq": {"type": "double", "required": true},
+        "MReq": {"type": "decimal", "required": true},
+        "BReq": {"type": "bool", "required": true},
+        "GReq": {"type": "Guid", "required": true},
+        "DtReq": {"type": "DateTime", "required": true},
+        "DtoReq": {"type": "DateTimeOffset", "required": true},
+        "DoReq": {"type": "DateOnly", "required": true},
+        "ToReq": {"type": "TimeOnly", "required": true},
+        "ByReq": {"type": "byte[]", "required": true},
+        "EReq": {"type": "Priority", "required": true},
+        "Code": {"type": "string", "required": true, "minLength": 3, "maxLength": 8, "pattern": "^[A-Z]{2}\"?\\d+\\\\?$"},
+        "Age": {"type": "int", "min": 1, "max": 10},
+        "Rate": {"type": "double", "min": 0, "max": 5.25},
+        "Huge": {"type": "double", "min": -1e20, "max": 1e20},
+        "Price": {"type": "decimal", "min": 1.0}
+      }
+    },
+    "Task": {"properties": {"TaskId": {"type": "long", "isKey": true}, "Order": {"type": "string"}, "Group": {"type": "int"}, "From": {"type": "DateOnly"}}},
+    "Country": {
+      "properties": {"Code": {"type": "string", "isKey": true}, "Name": {"type": "string", "required": true}},
+      "seedData": [{"Code": "BE", "Name": "Bel\"gi\\um's"}, {"Code": "FR", "Name": "France"}]
+    },
+    "Author": {
+      "properties": {"Id": {"type": "int", "isKey": true}, "Name": {"type": "string", "required": true}},
+      "relationships": {"Books": {"relatedEntity": "Book", "relationshipType": "OneToMany"}},
+      "seedData": [{"Id": 10, "Name": "Seeded"}]
+    },
+    "Book": {
+      "properties": {
+        "BookId": {"type": "Guid", "isKey": true},
+        "Title": {"type": "string", "required": true},
+        "AuthorId": {"type": "int", "required": true},
+        "Out": {"type": "DateTime"},
+        "Prio": {"type": "Priority"}
+      },
+      "relationships": {"Reviews": {"relatedEntity": "Review", "relationshipType": "OneToMany"}},
+      "seedData": [{"BookId": "11111111-2222-3333-4444-555555555555", "Title": "A, \"B\"", "AuthorId": 10, "Out": "2024-05-06T07:08:09Z", "Prio": "High"}]
+    },
+    "Review": {
+      "properties": {"Id": {"type": "Guid", "isKey": true}, "BookId": {"type": "Guid", "required": true}, "Stars": {"type": "int", "min": 1, "max": 5}}
+    },
+    "File": {"properties": {"Id": {"type": "Guid", "isKey": true}}}
+  },
+  "enums": {
+    "Priority": ["Low", "High"]
+  }
+}

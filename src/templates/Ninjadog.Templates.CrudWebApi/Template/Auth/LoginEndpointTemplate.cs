@@ -19,7 +19,9 @@ public class LoginEndpointTemplate : AuthTemplateBase
         NinjadogSettings settings, NinjadogAuthConfiguration auth)
     {
         var rootNamespace = settings.Config.RootNamespace;
-        var apiVersion = settings.Config.Versioning?.DefaultVersion;
+        var apiVersion = settings.Config.Versioning is { IsUrlPath: true } versioning
+            ? versioning.DefaultVersion
+            : (int?)null;
         const string fileName = "LoginEndpoint.cs";
 
         var content =
@@ -49,8 +51,7 @@ public class LoginEndpointTemplate : AuthTemplateBase
                       }
 
                       var roles = user.Roles.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                      var token = tokenService.GenerateToken(user.Id, user.Email, roles);
-                      var expiresAt = DateTime.UtcNow.AddMinutes({{auth.TokenExpirationMinutes}});
+                      var (token, expiresAt) = tokenService.GenerateToken(user.Id, user.Email, roles);
 
                       await Send.OkAsync(new LoginResponse(token, expiresAt), ct);
                   }

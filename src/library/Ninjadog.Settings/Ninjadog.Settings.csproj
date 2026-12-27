@@ -8,4 +8,8 @@
     <EmbeddedResource Include="Schema/ninjadog.schema.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Ninjadog.Helpers\Ninjadog.Helpers.csproj" />
+  </ItemGroup>
+
 </Project>

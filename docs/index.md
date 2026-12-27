@@ -1,6 +1,6 @@
 ---
 title: Home
-description: "Ninjadog generates a complete .NET REST API from a single JSON config. Endpoints, DTOs, validators, repositories, services, and database -- zero boilerplate."
+description: "Your LLM writes the JSON, Ninjadog writes the .NET CRUD Web API. No model in the generator: the same JSON gives the same files."
 layout: home
 nav_order: 1
 ---

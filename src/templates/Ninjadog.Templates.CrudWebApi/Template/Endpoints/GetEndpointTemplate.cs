@@ -34,7 +34,9 @@ public sealed class GetEndpointTemplate
               {
                   public override void Configure()
                   {
-                      Get("{{st.ModelEndpoint}}/{id:{{GetRouteConstraint(entityKey.Type)}}}");
+                      Get("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");
+                      // No body: some clients send Content-Type: application/json all the same
+                      RequestBinder(new RequestBinder<{{st.ClassGetModelRequest}}>(~BindingSource.JsonBody));
                       AllowAnonymous();{{GenerateVersionCall(ApiVersion)}}
                   }
 

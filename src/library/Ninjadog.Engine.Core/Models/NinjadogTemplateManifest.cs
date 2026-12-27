@@ -1,49 +1,50 @@
+using Ninjadog.Settings.Config;
+
 namespace Ninjadog.Engine.Core.Models;
 
 /// <summary>
-/// Represents an abstract base for a Ninjadog template manifest.
-/// This class serves as a blueprint for defining the metadata and associated files for a specific template.
+/// Describes a template set: what it generates and the framework and packages the generated code targets.
 /// </summary>
 public abstract class NinjadogTemplateManifest
 {
-    private const string DefaultName = "Ninjadog Template";
-    private const string DefaultDescription = "A Ninjadog template.";
-    private const string DefaultVersion = "1.0.0";
-    private const string DefaultAuthor = "Atypical Consulting SRL";
-    private const string DefaultLicense = "Proprietary";
+    /// <summary>
+    /// The .NET version of the generated projects: their target framework, SDK and container images.
+    /// </summary>
+    public const string DotNetVersion = "10.0";
 
     /// <summary>
-    /// Gets the name of the template manifest.
+    /// The target framework of every generated project.
     /// </summary>
-    public virtual string Name { get; init; } = DefaultName;
+    public const string TargetFramework = "net" + DotNetVersion;
 
     /// <summary>
-    /// Gets the description of the template manifest.
+    /// Gets the name of the template set, used as the suffix of the generated web project.
     /// </summary>
-    public virtual string Description { get; init; } = DefaultDescription;
+    public abstract string Name { get; }
 
     /// <summary>
-    /// Gets the version of the template manifest.
+    /// Gets the templates of this set.
     /// </summary>
-    public virtual string Version { get; init; } = DefaultVersion;
+    public abstract NinjadogTemplates Templates { get; }
 
     /// <summary>
-    /// Gets the author of the template manifest.
+    /// Renders "Id:Version" entries as MSBuild package references, one per line.
     /// </summary>
-    public virtual string Author { get; init; } = DefaultAuthor;
+    /// <param name="packages">The packages to reference.</param>
+    /// <returns>The <c>PackageReference</c> lines, indented for an item group.</returns>
+    public static string RenderPackageReferences(IEnumerable<string> packages)
+    {
+        return string.Join(
+            "\n",
+            packages
+                .Select(package => package.Split(':', 2))
+                .Select(parts => $"    <PackageReference Include=\"{parts[0]}\" Version=\"{parts[1]}\" />"));
+    }
 
     /// <summary>
-    /// Gets the license under which the template manifest is distributed.
+    /// Gets the packages that the generated web project needs, as "Id:Version".
     /// </summary>
-    public virtual string License { get; init; } = DefaultLicense;
-
-    /// <summary>
-    /// Gets the collection of NuGet packages required by this template.
-    /// </summary>
-    public virtual List<string> NuGetPackages { get; init; } = [];
-
-    /// <summary>
-    /// Gets the collection of template files associated with this manifest.
-    /// </summary>
-    public virtual NinjadogTemplates Templates { get; init; } = [];
+    /// <param name="config">The configuration of the project.</param>
+    /// <returns>The packages to reference.</returns>
+    public abstract IReadOnlyList<string> GetPackages(NinjadogConfiguration config);
 }

@@ -1,3 +1,5 @@
+using Ninjadog.Templates.CrudWebAPI.Template.Database;
+
 namespace Ninjadog.Templates.CrudWebAPI.Template.Docker;
 
 /// <summary>
@@ -5,63 +7,73 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Docker;
 /// </summary>
 public class DockerComposeTemplate : NinjadogTemplate
 {
+    private const string DependsOnDatabase = "\n    depends_on:\n      db:\n        condition: service_healthy";
+
+    private const string SqlServer =
+        """
+
+          db:
+            image: mcr.microsoft.com/mssql/server:2022-latest
+            ports:
+              - "1433:1433"
+            volumes:
+              - db-data:/var/opt/mssql/data
+            environment:
+              ACCEPT_EULA: "Y"
+              MSSQL_SA_PASSWORD: Your_Strong_Password123
+            healthcheck:
+              test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Your_Strong_Password123" -C -Q "SELECT 1" -b
+              interval: 10s
+              timeout: 5s
+              retries: 5
+
+        """;
+
     /// <inheritdoc />
     public override string Name => "DockerCompose";
 
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
-        var name = ninjadogSettings.Config.Name;
-        var lowerName = name.ToLowerInvariant();
-        var provider = ninjadogSettings.Config.DatabaseProvider;
+        var config = ninjadogSettings.Config;
+        var service = CSharp.Slug(config.Name);
+        var connectionString = DatabaseProviderHelper.GetConnectionString(config.Name, config.DatabaseProvider, host: "db");
 
-        var content = provider switch
+        // Compose refuses to start without the secret, and never sees a default one.
+        var secret = config.Auth is null
+            ? string.Empty
+            : "\n      Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random value of at least 32 bytes}";
+
+        var (dependency, database, volume) = config.DatabaseProvider switch
         {
-            "postgresql" => GenerateWithPostgres(lowerName),
-            "sqlserver" => GenerateWithSqlServer(lowerName),
-            _ => GenerateWithSqlite(lowerName, name),
+            "postgresql" => (DependsOnDatabase, GeneratePostgres(service), "db-data"),
+            "sqlserver" => (DependsOnDatabase, SqlServer, "db-data"),
+            _ => ("\n    volumes:\n      - app-data:/app/data", string.Empty, "app-data")
         };
+
+        var content =
+            $$"""
+              services:
+                {{service}}:
+                  build:
+                    context: .
+                    dockerfile: Dockerfile
+                  ports:
+                    - "8080:8080"{{dependency}}
+                  environment:
+                    ASPNETCORE_ENVIRONMENT: Production
+                    Database__ConnectionString: {{CSharp.Json(connectionString.Replace("$", "$$", StringComparison.Ordinal))}}{{secret}}
+              {{database}}
+              volumes:
+                {{volume}}:
+              """;
 
         return CreateNinjadogContentFile("docker-compose.yml", content, false);
     }
 
-    private static string GenerateWithSqlite(string serviceName, string name)
+    private static string GeneratePostgres(string database)
     {
         return $$"""
-                 services:
-                   {{serviceName}}:
-                     build:
-                       context: .
-                       dockerfile: Dockerfile
-                     ports:
-                       - "8080:8080"
-                     volumes:
-                       - app-data:/app/data
-                     environment:
-                       - ASPNETCORE_ENVIRONMENT=Production
-                       - Database__ConnectionString=Data Source=/app/data/{{name}}.db
-
-                 volumes:
-                   app-data:
-                 """;
-    }
-
-    private static string GenerateWithPostgres(string lowerName)
-    {
-        return $$"""
-                 services:
-                   {{lowerName}}:
-                     build:
-                       context: .
-                       dockerfile: Dockerfile
-                     ports:
-                       - "8080:8080"
-                     depends_on:
-                       db:
-                         condition: service_healthy
-                     environment:
-                       - ASPNETCORE_ENVIRONMENT=Production
-                       - Database__ConnectionString=Host=db;Port=5432;Database={{lowerName}};Username=postgres;Password=postgres
 
                    db:
                      image: postgres:17
@@ -70,54 +82,15 @@ public class DockerComposeTemplate : NinjadogTemplate
                      volumes:
                        - db-data:/var/lib/postgresql/data
                      environment:
-                       - POSTGRES_DB={{lowerName}}
-                       - POSTGRES_USER=postgres
-                       - POSTGRES_PASSWORD=postgres
+                       POSTGRES_DB: {{database}}
+                       POSTGRES_USER: postgres
+                       POSTGRES_PASSWORD: postgres
                      healthcheck:
                        test: ["CMD-SHELL", "pg_isready -U postgres"]
                        interval: 5s
                        timeout: 5s
                        retries: 5
 
-                 volumes:
-                   db-data:
-                 """;
-    }
-
-    private static string GenerateWithSqlServer(string lowerName)
-    {
-        return $$"""
-                 services:
-                   {{lowerName}}:
-                     build:
-                       context: .
-                       dockerfile: Dockerfile
-                     ports:
-                       - "8080:8080"
-                     depends_on:
-                       db:
-                         condition: service_healthy
-                     environment:
-                       - ASPNETCORE_ENVIRONMENT=Production
-                       - Database__ConnectionString=Server=db;Database={{lowerName}};User Id=sa;Password=Your_Strong_Password123;TrustServerCertificate=True
-
-                   db:
-                     image: mcr.microsoft.com/mssql/server:2022-latest
-                     ports:
-                       - "1433:1433"
-                     volumes:
-                       - db-data:/var/opt/mssql/data
-                     environment:
-                       - ACCEPT_EULA=Y
-                       - MSSQL_SA_PASSWORD=Your_Strong_Password123
-                     healthcheck:
-                       test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Your_Strong_Password123" -C -Q "SELECT 1" -b
-                       interval: 10s
-                       timeout: 5s
-                       retries: 5
-
-                 volumes:
-                   db-data:
                  """;
     }
 }

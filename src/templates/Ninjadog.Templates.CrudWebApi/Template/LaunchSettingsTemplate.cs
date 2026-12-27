@@ -12,10 +12,11 @@ public class LaunchSettingsTemplate : NinjadogTemplate
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
+        var launchUrl = ninjadogSettings.Config.Aot ? string.Empty : "swagger";
         const string fileName = "launchSettings.json";
 
         var content =
-            """
+            $$"""
             {
               "$schema": "https://json.schemastore.org/launchsettings.json",
               "profiles": {
@@ -23,7 +24,7 @@ public class LaunchSettingsTemplate : NinjadogTemplate
                   "commandName": "Project",
                   "dotnetRunMessages": true,
                   "launchBrowser": true,
-                  "launchUrl": "swagger",
+                  "launchUrl": "{{launchUrl}}",
                   "applicationUrl": "http://localhost:5084",
                   "environmentVariables": {
                     "ASPNETCORE_ENVIRONMENT": "Development"
@@ -33,7 +34,7 @@ public class LaunchSettingsTemplate : NinjadogTemplate
                   "commandName": "Project",
                   "dotnetRunMessages": true,
                   "launchBrowser": true,
-                  "launchUrl": "swagger",
+                  "launchUrl": "{{launchUrl}}",
                   "applicationUrl": "https://localhost:7272;http://localhost:5084",
                   "environmentVariables": {
                     "ASPNETCORE_ENVIRONMENT": "Development"

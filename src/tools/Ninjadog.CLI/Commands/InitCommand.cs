@@ -1,4 +1,4 @@
-using Ninjadog.CLI.AI;
+using Ninjadog.CLI.Utilities;
 using Ninjadog.Settings.Config;
 using Ninjadog.Settings.Entities;
 using Ninjadog.Settings.Entities.Properties;
@@ -10,7 +10,7 @@ using Ninjadog.Templates.CrudWebAPI.UseCases;
 namespace Ninjadog.CLI.Commands;
 
 internal sealed class InitCommand
-    : AsyncCommand<InitCommandSettings>
+    : Command<InitCommandSettings>
 {
     private static readonly string[] _propertyTypes =
     [
@@ -34,23 +34,28 @@ internal sealed class InitCommand
         "Custom"
     ];
 
-    public override async Task<int> ExecuteAsync(CommandContext context, InitCommandSettings settings, CancellationToken cancellationToken)
+    public override int Execute(CommandContext context, InitCommandSettings settings, CancellationToken cancellationToken)
     {
         try
         {
-            if (settings.FromPrompt is not null)
-            {
-                return await ExecuteFromPromptAsync(settings.FromPrompt, cancellationToken);
-            }
-
             ValidateCliArguments(settings);
+
+            if (File.Exists("ninjadog.json") && !settings.Force)
+            {
+                throw new InvalidOperationException("ninjadog.json already exists. Use --force to overwrite it.");
+            }
 
             var resultSettings = ShouldPrompt(settings)
                 ? CollectSettingsInteractively(settings)
-                : ResolveUseCase(settings.UseCase, () => BuildNonInteractiveSettings(settings));
+                : ResolveUseCase(settings, settings.UseCase, () => BuildNonInteractiveSettings(settings));
 
-            var json = resultSettings.ToJsonString();
-            json = InjectSchema(json);
+            var json = InjectSchema(resultSettings.ToJsonString());
+            var validation = NinjadogConfigValidator.Validate(json);
+            SpectreWriteHelpers.WriteDiagnostics(validation.Diagnostics);
+            if (!validation.IsValid)
+            {
+                throw new InvalidOperationException("These values do not make a valid configuration. Nothing was written.");
+            }
 
             WriteConfigFiles(json);
 
@@ -58,48 +63,9 @@ internal sealed class InitCommand
         }
         catch (Exception e)
         {
-            WriteLine();
-            WriteException(e);
-
+            MarkupLine($"[red]Error:[/] {e.Message.EscapeMarkup()}");
             return 1;
         }
-    }
-
-    private static async Task<int> ExecuteFromPromptAsync(string prompt, CancellationToken ct)
-    {
-        GenerationResult? result = null;
-
-        await Status()
-            .Spinner(Spinner.Known.Dots)
-            .StartAsync("Generating configuration from prompt...", async _ =>
-            {
-                result = await ConfigGenerator.GenerateAsync(prompt, ct);
-            });
-
-        if (result is null || (!result.Success && result.Json is null))
-        {
-            MarkupLine($"[red]Error:[/] {result?.Error?.EscapeMarkup() ?? "Unknown error"}");
-            return 1;
-        }
-
-        var json = InjectSchema(result.Json!);
-
-        WriteConfigFiles(json);
-
-        if (result.Validation is { IsValid: false })
-        {
-            WriteLine();
-            MarkupLine("[yellow]Validation warnings:[/]");
-            foreach (var diag in result.Validation.Diagnostics)
-            {
-                var color = diag.Severity == ValidationSeverity.Error ? "red" : "yellow";
-                MarkupLine($"  [{color}]{diag.Path.EscapeMarkup()}:[/] {diag.Message.EscapeMarkup()}");
-            }
-
-            MarkupLine("[dim]The file was saved but may need manual adjustments.[/]");
-        }
-
-        return 0;
     }
 
     private static NinjadogSettings CollectSettingsInteractively(InitCommandSettings settings)
@@ -107,7 +73,7 @@ internal sealed class InitCommand
         _ = SelectTemplate(settings);
         var useCase = SelectUseCase(settings);
 
-        return ResolveUseCase(useCase, () => CollectInteractiveSettings(settings));
+        return ResolveUseCase(settings, useCase, () => CollectInteractiveSettings(settings));
     }
 
     private static void ValidateCliArguments(InitCommandSettings settings)
@@ -125,13 +91,22 @@ internal sealed class InitCommand
         }
     }
 
-    private static NinjadogSettings ResolveUseCase(string? useCase, Func<NinjadogSettings> fallback)
+    private static NinjadogSettings ResolveUseCase(InitCommandSettings settings, string? useCase, Func<NinjadogSettings> fallback)
     {
-        return useCase switch
+        NinjadogSettings? resolved = useCase switch
         {
             "TodoApp" => UseCaseSettings.TodoApp(),
             "RestaurantBooking" => UseCaseSettings.RestaurantBooking(),
-            _ => fallback(),
+            _ => null,
+        };
+
+        return resolved is null ? fallback() : resolved with
+        {
+            Config = resolved.Config with
+            {
+                Name = settings.Name ?? resolved.Config.Name,
+                RootNamespace = settings.Namespace ?? settings.Name ?? resolved.Config.RootNamespace,
+            },
         };
     }
 
@@ -174,7 +149,7 @@ internal sealed class InitCommand
     {
         return new NinjadogInitialSettings(
             name: settings.Name,
-            rootNamespace: settings.Namespace);
+            rootNamespace: settings.Namespace ?? settings.Name);
     }
 
     private static NinjadogInitialSettings CollectInteractiveSettings(InitCommandSettings settings)
@@ -183,7 +158,8 @@ internal sealed class InitCommand
         MarkupLine("[dim]Answer the prompts below to configure your project.[/]");
         WriteLine();
 
-        var defaultName = GetDirectoryName() ?? "MyNinjadogApp";
+        var directoryName = Path.GetFileName(Directory.GetCurrentDirectory());
+        var defaultName = directoryName.All(char.IsAsciiLetter) && directoryName.Length > 0 ? directoryName : "MyNinjadogApp";
 
         var name = settings.Name
             ?? Prompt(new TextPrompt<string>("Project [green]name[/]:")
@@ -285,18 +261,6 @@ internal sealed class InitCommand
         MarkupLine("[green]Ninjadog settings file created successfully.[/]");
         MarkupLine("[dim]  -> ninjadog.json[/]");
         MarkupLine("[dim]  -> ninjadog.schema.json[/]");
-    }
-
-    private static string? GetDirectoryName()
-    {
-        try
-        {
-            return Path.GetFileName(Directory.GetCurrentDirectory());
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static string InjectSchema(string json)

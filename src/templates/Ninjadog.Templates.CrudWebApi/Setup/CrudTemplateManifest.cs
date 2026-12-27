@@ -1,43 +1,54 @@
 namespace Ninjadog.Templates.CrudWebAPI.Setup;
 
 /// <summary>
-/// Represents the manifest for the CrudWebAPI template.
+/// The template set that generates a CRUD Web API. Every package version of the generated projects is pinned here.
 /// </summary>
-public class CrudTemplateManifest : NinjadogTemplateManifest
+public sealed class CrudTemplateManifest : NinjadogTemplateManifest
 {
-    /// <inheritdoc />
-    public override string Name { get; init; } = "CrudWebAPI";
+    // Referenced for its version only: another package brings an older one with a known vulnerability.
+    private const string PatchedCryptography = "Microsoft.Bcl.Cryptography:10.0.16";
 
-    /// <inheritdoc />
-    public override string Description { get; init; } = "Your ASP.NET Core Web API project with CRUD operations";
-
-    /// <inheritdoc />
-    public override string Version { get; init; } = "1.0.0-alpha.2";
-
-    /// <inheritdoc />
-    public override string Author { get; init; } = "Philippe Matray";
-
-    /// <inheritdoc />
-    public override string License { get; init; } = "All rights reserved";
-
-    /// <inheritdoc />
-    public override List<string> NuGetPackages { get; init; } =
+    /// <summary>
+    /// Gets the packages referenced by the generated integration test project, as "Id:Version".
+    /// </summary>
+    public static IReadOnlyList<string> TestPackages { get; } =
     [
-        "Dapper:2.1.72",
-        "Dapper.AOT:1.0.48",
-        "FastEndpoints:8.0.1",
-        "FastEndpoints.ClientGen:8.0.1",
-        "FastEndpoints.Swagger:8.0.1",
-        "FluentValidation:12.1.1",
-        "ValueOf:2.0.31",
-        "Microsoft.Data.Sqlite:10.0.5",
-        "Npgsql:10.0.2",
-        "Microsoft.Data.SqlClient:6.1.4",
-        "BCrypt.Net-Next:4.1.0",
-        "Serilog.AspNetCore:9.0.0",
-        "Serilog.Sinks.File:6.0.0"
+        "Microsoft.AspNetCore.Mvc.Testing:10.0.16",
+        "Microsoft.NET.Test.Sdk:18.0.1",
+        "xunit:2.9.3",
+        "xunit.runner.visualstudio:3.1.5",
     ];
 
     /// <inheritdoc />
-    public override NinjadogTemplates Templates { get; init; } = new CrudTemplates();
+    public override string Name => "CrudWebAPI";
+
+    /// <inheritdoc />
+    public override NinjadogTemplates Templates { get; } = new CrudTemplates();
+
+    /// <inheritdoc />
+    public override IReadOnlyList<string> GetPackages(NinjadogConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        string[] database = config.DatabaseProvider switch
+        {
+            "postgresql" => ["Npgsql:10.0.4"],
+            "sqlserver" => ["Microsoft.Data.SqlClient:7.1.2", PatchedCryptography],
+            _ => ["Microsoft.Data.Sqlite:10.0.16"],
+        };
+
+        // Swagger and the generated clients rely on reflection, which Native AOT does not have.
+        // YamlDotNet is, like the cryptography package, referenced for its version only.
+        string[] publishing = config.Aot
+            ? ["Dapper.AOT:1.1.0", "FastEndpoints.Generator:8.3.0"]
+            : ["FastEndpoints.ClientGen:8.3.0", "FastEndpoints.Swagger:8.3.0", "YamlDotNet:18.1.2"];
+
+        string[] auth = config.Auth is null
+            ? []
+            : ["BCrypt.Net-Next:4.2.1", "Microsoft.AspNetCore.Authentication.JwtBearer:10.0.16", PatchedCryptography];
+
+        string[] always = ["Dapper:2.1.100", "FastEndpoints:8.3.0", "Serilog.AspNetCore:10.0.0"];
+
+        return [.. always.Concat(database).Concat(publishing).Concat(auth).Distinct().Order(StringComparer.Ordinal)];
+    }
 }

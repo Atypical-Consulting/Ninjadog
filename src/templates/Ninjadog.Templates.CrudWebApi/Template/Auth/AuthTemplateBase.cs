@@ -21,6 +21,16 @@ public abstract class AuthTemplateBase
     }
 
     /// <summary>
+    /// Gets the table of the accounts, which must not be the table of an entity named User.
+    /// </summary>
+    /// <param name="settings">The full Ninjadog settings.</param>
+    /// <returns>The table name.</returns>
+    protected static string GetTableName(NinjadogSettings settings)
+    {
+        return settings.Entities.FromKeys().Exists(e => e.StringTokens.Models == "Users") ? "AuthUsers" : "Users";
+    }
+
+    /// <summary>
     /// Determines whether this template should generate output for the given auth configuration.
     /// The default implementation returns true when auth is not null.
     /// Override to add additional guards (e.g., checking GenerateLoginEndpoint).

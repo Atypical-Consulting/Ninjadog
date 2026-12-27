@@ -1,0 +1,15 @@
+{
+  "name": "ninjadog",
+  "description": "The Ninjadog plugin: a skill and an MCP server to generate .NET CRUD Web APIs.",
+  "owner": {
+    "name": "Atypical Consulting",
+    "url": "https://github.com/Atypical-Consulting"
+  },
+  "plugins": [
+    {
+      "name": "ninjadog",
+      "source": "./",
+      "description": "Create and extend .NET CRUD Web APIs from one ninjadog.json."
+    }
+  ]
+}

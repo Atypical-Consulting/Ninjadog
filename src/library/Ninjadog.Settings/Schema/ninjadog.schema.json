@@ -17,6 +17,7 @@
       "title": "Entities",
       "description": "Entity definitions for code generation. Each key is a PascalCase entity name.",
       "type": "object",
+      "minProperties": 1,
       "propertyNames": {
         "pattern": "^[A-Z][a-zA-Z0-9]*$",
         "description": "Entity names must be PascalCase identifiers."
@@ -27,7 +28,7 @@
     },
     "enums": {
       "title": "Enums",
-      "description": "Enum definitions for code generation. Each key is a PascalCase enum name mapping to an array of string values.",
+      "description": "Enum definitions for code generation. Each key is a PascalCase enum name mapping to an array of string values. The database stores the position of a value: add new values at the end.",
       "type": "object",
       "propertyNames": {
         "pattern": "^[A-Z][a-zA-Z0-9]*$",
@@ -98,6 +99,12 @@
         "auth": {
           "$ref": "#/$defs/authConfig"
         },
+        "rateLimit": {
+          "$ref": "#/$defs/rateLimitConfig"
+        },
+        "versioning": {
+          "$ref": "#/$defs/versioningConfig"
+        },
         "softDelete": {
           "type": "boolean",
           "description": "Enable soft delete support. Flat alternative to features.softDelete.",
@@ -130,11 +137,12 @@
       "properties": {
         "origins": {
           "type": "array",
-          "description": "Allowed CORS origins.",
+          "description": "Allowed CORS origins: scheme, host and port, without a path. Use * to allow any origin.",
           "items": {
             "type": "string",
-            "format": "uri",
-            "examples": ["http://localhost:3000", "https://myapp.example.com"]
+            "description": "An origin is a scheme, a host and an optional port, without a path or trailing slash.",
+            "pattern": "^(\\*|https?://[^/\\s]+)$",
+            "examples": ["http://localhost:3000", "https://myapp.example.com", "*"]
           },
           "minItems": 1
         },
@@ -235,6 +243,64 @@
       },
       "additionalProperties": false
     },
+    "rateLimitConfig": {
+      "title": "Rate Limiting Configuration",
+      "description": "Sliding window rate limiting for the generated API.",
+      "type": "object",
+      "properties": {
+        "permitLimit": {
+          "type": "integer",
+          "description": "Maximum number of requests allowed within the time window.",
+          "default": 100,
+          "minimum": 1
+        },
+        "windowSeconds": {
+          "type": "integer",
+          "description": "Duration of the time window in seconds.",
+          "default": 60,
+          "minimum": 1
+        },
+        "segmentsPerWindow": {
+          "type": "integer",
+          "description": "Number of segments the window is divided into.",
+          "default": 6,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "versioningConfig": {
+      "title": "Versioning Configuration",
+      "description": "API versioning for the generated endpoints.",
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "description": "Where the version goes: before the route (UrlPath) or after it (HeaderBased).",
+          "enum": ["UrlPath", "HeaderBased"],
+          "default": "UrlPath"
+        },
+        "defaultVersion": {
+          "type": "integer",
+          "description": "The version assigned to all generated endpoints.",
+          "default": 1,
+          "minimum": 1
+        },
+        "prefix": {
+          "type": "string",
+          "description": "The version prefix, e.g. \"v\" produces /v1/.",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+          "default": "v"
+        },
+        "headerName": {
+          "type": "string",
+          "description": "The header name for header-based versioning.",
+          "pattern": "^[A-Za-z0-9-]+$",
+          "default": "X-Api-Version"
+        }
+      },
+      "additionalProperties": false
+    },
     "databaseConfig": {
       "title": "Database Configuration",
       "description": "Database provider and connection settings.",
@@ -278,22 +344,18 @@
         },
         "seedData": {
           "title": "Seed Data",
-          "description": "Initial data rows to insert when the database is initialized. Can be an inline JSON array of objects (each matching the entity's property names) or a relative path to a CSV file.",
-          "oneOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "minProperties": 1
-              },
-              "minItems": 1
-            },
-            {
-              "type": "string",
-              "pattern": "\\.csv$",
-              "description": "Relative path to a CSV file. The first row must be a header matching entity property names."
+          "description": "Initial data rows to insert when the database is initialized. Can be an inline JSON array of objects (each matching the entity's property names) or a relative path to a CSV file whose first row is a header with property names. A foreign key must point to a seed row of the parent; in the same entity, to an earlier row.",
+          "type": ["array", "string"],
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": ["string", "number", "boolean", "null"]
             }
-          ]
+          },
+          "minItems": 1,
+          "pattern": "\\.csv$",
+          "examples": ["todo-items.csv"]
         }
       },
       "additionalProperties": false
@@ -306,8 +368,8 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "The .NET data type of the property.",
-          "examples": ["string", "int", "bool", "Guid", "DateTime", "decimal", "List<TodoItem>"]
+          "description": "The .NET data type of the property, or the name of an enum of the enums section. The property is optional (nullable) unless required is true.",
+          "examples": ["string", "int", "bool", "Guid", "DateTime", "decimal", "byte[]"]
         },
         "isKey": {
           "type": "boolean",
@@ -330,11 +392,11 @@
           "minimum": 0
         },
         "min": {
-          "type": "integer",
+          "type": "number",
           "description": "Minimum value constraint for numeric properties. Generates a GreaterThanOrEqualTo validation rule."
         },
         "max": {
-          "type": "integer",
+          "type": "number",
           "description": "Maximum value constraint for numeric properties. Generates a LessThanOrEqualTo validation rule."
         },
         "pattern": {
@@ -342,10 +404,6 @@
           "description": "Regex pattern constraint for string properties. Generates a Matches validation rule.",
           "minLength": 1
         }
-      },
-      "dependentRequired": {
-        "minLength": [],
-        "maxLength": []
       },
       "additionalProperties": false
     },
@@ -363,7 +421,7 @@
         },
         "relationshipType": {
           "type": "string",
-          "description": "The cardinality of the relationship.",
+          "description": "The cardinality of the relationship. OneToMany and OneToOne generate a foreign key when the related entity has the property {Entity}{Key}, such as BookId for the key Id of Book, or CategoryName for the key Name of Category. A key that already starts with the name of the entity is used as it is. {Entity}Id is accepted too. Nothing is generated for the other types.",
           "enum": ["OneToOne", "OneToMany", "ManyToMany", "OneWay", "ManyWay"]
         }
       },

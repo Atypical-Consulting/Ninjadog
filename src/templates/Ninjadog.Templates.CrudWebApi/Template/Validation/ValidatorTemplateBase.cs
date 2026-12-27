@@ -7,6 +7,15 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Validation;
 public abstract class ValidatorTemplateBase
     : NinjadogTemplate
 {
+    private string _provider = "sqlite";
+
+    /// <inheritdoc/>
+    public override IEnumerable<NinjadogContentFile> GenerateMany(NinjadogSettings ninjadogSettings)
+    {
+        _provider = ninjadogSettings.Config.DatabaseProvider;
+        return base.GenerateMany(ninjadogSettings);
+    }
+
     /// <inheritdoc/>
     public override NinjadogContentFile GenerateOneByEntity(
         NinjadogEntityWithKey entity, string rootNamespace)
@@ -30,7 +39,7 @@ public abstract class ValidatorTemplateBase
               {
                   public {{validatorClassName}}()
                   {
-              {{ValidationRuleGenerator.GenerateValidationRules(entity)}}
+              {{ValidationRuleGenerator.GenerateValidationRules(entity, _provider)}}
                   }
               }
               """;

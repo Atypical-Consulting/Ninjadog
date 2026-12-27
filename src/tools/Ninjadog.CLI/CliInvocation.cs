@@ -1,38 +1,24 @@
 namespace Ninjadog.CLI;
 
 /// <summary>
-/// Classifies CLI invocations based on whether they require project settings during startup.
+/// Classifies command lines by what they may print.
 /// </summary>
 public static class CliInvocation
 {
-    private static readonly HashSet<string> _commandsRequiringProjectSettings = new(["build"], StringComparer.OrdinalIgnoreCase);
-
     /// <summary>
-    /// Determines whether the current CLI invocation needs <c>ninjadog.json</c> to be loaded during startup.
+    /// Determines whether to print the banner. Standard output must stay clean when something other than a person
+    /// reads it: a pipe, a JSON consumer or a client of the "mcp" stdio server.
     /// </summary>
     /// <param name="args">The raw command-line arguments.</param>
-    /// <returns><see langword="true"/> when project settings should be loaded before command execution; otherwise, <see langword="false"/>.</returns>
-    public static bool RequiresProjectSettings(string[] args)
+    /// <param name="isOutputRedirected">Whether standard output is redirected.</param>
+    /// <returns><see langword="true"/> when the banner should be printed; otherwise, <see langword="false"/>.</returns>
+    public static bool ShowsBanner(string[] args, bool isOutputRedirected)
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        if (args.Length == 0 || args.Any(IsHelpOrVersionSwitch))
-        {
-            return false;
-        }
-
-        var commandName = args.FirstOrDefault(static arg =>
-            !string.IsNullOrWhiteSpace(arg) &&
-            arg[0] != '-');
-
-        return commandName is not null && _commandsRequiringProjectSettings.Contains(commandName);
-    }
-
-    private static bool IsHelpOrVersionSwitch(string arg)
-    {
-        return arg.Equals("--help", StringComparison.OrdinalIgnoreCase) ||
-               arg.Equals("-h", StringComparison.OrdinalIgnoreCase) ||
-               arg.Equals("-?", StringComparison.OrdinalIgnoreCase) ||
-               arg.Equals("--version", StringComparison.OrdinalIgnoreCase);
+        return !isOutputRedirected
+            && !args.Contains("--json")
+            && !args.Contains("--version")
+            && args.FirstOrDefault() != "mcp";
     }
 }

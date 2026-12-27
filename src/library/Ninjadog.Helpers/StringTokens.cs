@@ -9,6 +9,14 @@ namespace Ninjadog.Helpers;
 public sealed record StringTokens(string Pascal)
     : NamingConventionBase(Pascal)
 {
+    // The variables that the generated methods declare next to the one of the entity.
+    private static readonly HashSet<string> _templateVariables =
+    [
+        "connection", "created", "ct", "deleted", "ex", "filters", "id", "items", "name", "p", "page", "pageSize", "parse",
+        "ps", "req", "request", "response", "result", "sortBy", "sortDescending", "stored", "totalCount", "updated",
+        "url", "value", "values", "x",
+    ];
+
     /// <summary>
     /// Gets the original PascalCase model name.
     /// </summary>
@@ -28,16 +36,11 @@ public sealed record StringTokens(string Pascal)
         => $"/{DashedPlural}";
 
     /// <summary>
-    /// Gets the camelCase variant of the model name, commonly used for variable names.
+    /// Gets the camelCase variant of the model name, commonly used for variable names. The @ prefix keeps names such
+    /// as Event or Case from becoming keywords.
     /// </summary>
     public string VarModel
-        => Camel;
-
-    /// <summary>
-    /// Gets the PascalCase name prefixed with 'existing', used for distinguishing between new and existing instances.
-    /// </summary>
-    public string VarExistingModel
-        => $"existing{Pascal}";
+        => Escape(Camel);
 
     /// <summary>
     /// Gets the pluralized PascalCase name of the model, used for collections or groups of the entity.
@@ -55,7 +58,7 @@ public sealed record StringTokens(string Pascal)
     /// Gets the pluralized camelCase name of the model, used for variables representing collections of the model.
     /// </summary>
     public string VarModels
-        => CamelPlural;
+        => Escape(CamelPlural);
 
     /// <summary>
     /// Gets the name of the model's DTO class, following the pattern [ModelName]Dto.
@@ -112,12 +115,6 @@ public sealed record StringTokens(string Pascal)
         => $"{Pascal}Repository";
 
     /// <summary>
-    /// Gets the name of the private repository field in camel case prefixed with an underscore.
-    /// </summary>
-    public string FieldModelRepository
-        => $"_{Camel}Repository";
-
-    /// <summary>
     /// Gets the name of the repository variable in camel case.
     /// </summary>
     public string VarModelRepository
@@ -134,18 +131,6 @@ public sealed record StringTokens(string Pascal)
     /// </summary>
     public string ClassModelService
         => $"{Pascal}Service";
-
-    /// <summary>
-    /// Gets the name of the service property in Pascal case.
-    /// </summary>
-    public string PropertyModelService
-        => $"{Pascal}Service";
-
-    /// <summary>
-    /// Gets the name of the private service field in camel case prefixed with an underscore.
-    /// </summary>
-    public string FieldModelService
-        => $"_{Camel}Service";
 
     /// <summary>
     /// Gets the name of the service variable in camel case.
@@ -272,4 +257,11 @@ public sealed record StringTokens(string Pascal)
     /// </summary>
     public string MethodToModelsResponse
         => $"To{PascalPlural}Response";
+
+    private static string Escape(string name)
+    {
+        return CSharpKeywords.Contains(name) ? $"@{name}"
+            : _templateVariables.Contains(name) ? $"{name}Entity"
+            : name;
+    }
 }

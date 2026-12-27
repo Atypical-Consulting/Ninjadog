@@ -1,18 +1,15 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Ninjadog.CLI.AI;
 using Ninjadog.CLI.Utilities;
 using Ninjadog.Engine;
-using Ninjadog.Engine.Core.DomainEvents;
-using Ninjadog.Engine.Infrastructure;
 using Ninjadog.Evolution;
 using Ninjadog.Evolution.Migrations;
 using Ninjadog.Settings.Schema;
@@ -59,6 +56,19 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
         builder.Logging.ClearProviders();
 
         var app = builder.Build();
+
+        // Any web page can send a request to localhost, and a rebound DNS name can read the answer.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Host.Host is not ("localhost" or "127.0.0.1")
+                || (ctx.Request.Headers.Origin is [{ } origin, ..] && origin != $"http://{ctx.Request.Host}"))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
+            await next();
+        });
 
         // Serve embedded static files (Vite build output in WebUI/dist)
         var embeddedProvider = new EmbeddedFileProvider(
@@ -131,7 +141,7 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
         {
             var json = await ReadBodyAsync(ctx);
 
-            var result = NinjadogConfigValidator.Validate(json);
+            var result = NinjadogConfigValidator.Validate(json, Directory.GetCurrentDirectory());
             return Results.Json(result);
         });
 
@@ -143,38 +153,30 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
                 return Results.Json(new { success = false, error = "No ninjadog.json found." }, statusCode: 400);
             }
 
-            try
+            var stopwatch = Stopwatch.StartNew();
+            var report = NinjadogBuild.Run(configPath, new CrudTemplateManifest());
+
+            if (!report.Success)
             {
-                var json = File.ReadAllText(configPath);
-                var ninjadogSettings = NinjadogSettings.FromJsonString(json, Path.GetDirectoryName(configPath));
+                var error = report.Conflicts.Count > 0
+                    ? $"Files edited by hand, nothing was written: {string.Join(", ", report.Conflicts)}. Run 'ninjadog build --force' to overwrite them."
+                    : string.Join(" ", report.Diagnostics.Where(d => d.Severity == ValidationSeverity.Error).Select(d => $"{d.Message} ({d.Path})"));
 
-                var services = new ServiceCollection();
-                services.AddDomainEventDispatcher();
-                services.AddInfrastructure();
-                services.AddSingleton<INinjadogEngineFactory, NinjadogEngineFactory>();
-                services.AddSingleton<NinjadogTemplateManifest, CrudTemplateManifest>();
-                services.AddSingleton(ninjadogSettings);
-                services.AddSingleton(new NinjadogVerbosityOptions());
-
-                using var serviceProvider = services.BuildServiceProvider();
-                var engineFactory = serviceProvider.GetRequiredService<INinjadogEngineFactory>();
-                var engine = engineFactory.CreateNinjadogEngine();
-                engine.Run();
-
-                var snapshot = engine.Context.GetSnapshot();
-                return Results.Json(new
-                {
-                    success = true,
-                    message = $"Build completed — {snapshot.TotalFilesGenerated} files generated ({snapshot.TotalCharactersGenerated:N0} chars) in {snapshot.TotalTimeElapsed.TotalSeconds:F1}s",
-                    filesGenerated = snapshot.TotalFilesGenerated,
-                    charactersGenerated = snapshot.TotalCharactersGenerated,
-                    elapsedSeconds = snapshot.TotalTimeElapsed.TotalSeconds,
-                });
+                return Results.Json(new { success = false, error }, statusCode: 400);
             }
-            catch (Exception ex)
+
+            var characters = report.Files.Sum(file => file.Content.Length);
+            var seconds = stopwatch.Elapsed.TotalSeconds;
+            var title = report.DryRun ? "Dry run (saveGeneratedFiles is false), nothing written" : "Build completed";
+
+            return Results.Json(new
             {
-                return Results.Json(new { success = false, error = ex.Message }, statusCode: 500);
-            }
+                success = true,
+                message = $"{title} — {report.Files.Count} files generated ({characters:N0} chars) in {seconds:F1}s",
+                filesGenerated = report.Files.Count,
+                charactersGenerated = characters,
+                elapsedSeconds = seconds,
+            });
         });
 
         // API: Get schema
@@ -182,50 +184,6 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
         {
             var schemaJson = SchemaProvider.GetSchemaText();
             return Results.Content(schemaJson, "application/json");
-        });
-
-        // API: Generate config from natural language using AI
-        app.MapPost("/api/generate", async (HttpContext ctx) =>
-        {
-            var body = await ReadBodyAsync(ctx);
-
-            List<ChatMessage> messages;
-            try
-            {
-                using var doc = JsonDocument.Parse(body);
-                var messagesArray = doc.RootElement.GetProperty("messages");
-                messages = [.. messagesArray.EnumerateArray()
-                    .Select(m => new ChatMessage(
-                        m.GetProperty("role").GetString()!,
-                        m.GetProperty("content").GetString()!))];
-            }
-            catch (Exception ex)
-            {
-                return Results.Json(
-                    new { success = false, error = $"Invalid request: {ex.Message}" },
-                    statusCode: 400);
-            }
-
-            var result = await ConfigGenerator.GenerateAsync(messages, ctx.RequestAborted);
-
-            return Results.Json(new
-            {
-                result.Success,
-                result.Json,
-                result.Error,
-                Validation = result.Validation is not null
-                    ? new
-                    {
-                        result.Validation.IsValid,
-                        Diagnostics = result.Validation.Diagnostics.Select(d => new
-                        {
-                            d.Path,
-                            d.Message,
-                            Severity = d.Severity.ToString().ToLowerInvariant()
-                        })
-                    }
-                    : null
-            });
         });
 
         // API: List directories for folder picker
@@ -292,7 +250,7 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
                 previousSettings = NinjadogSettings.FromJsonString(previousJson, projectRoot);
                 currentSettings = NinjadogSettings.FromJsonString(currentJson, projectRoot);
             }
-            catch (JsonException ex)
+            catch (Exception ex)
             {
                 return Results.Json(new { error = ex.Message }, statusCode: 400);
             }
@@ -382,6 +340,12 @@ internal sealed class UiCommand : AsyncCommand<UiCommandSettings>
             {
                 SchemaState.Save(projectRoot, currentJson);
                 return Results.Json(new { firstRun = true, message = "Baseline saved." });
+            }
+
+            var errors = NinjadogConfigValidator.Validate(currentJson, projectRoot).Errors;
+            if (errors.Count > 0)
+            {
+                return Results.Json(new { error = string.Join(" ", errors.Select(d => $"{d.Message} ({d.Path})")) }, statusCode: 400);
             }
 
             var previousJson = SchemaState.Load(projectRoot)!;

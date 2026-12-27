@@ -1,6 +1,8 @@
 using System.Globalization;
+using Ninjadog.CLI.Utilities;
 using Ninjadog.Evolution;
 using Ninjadog.Evolution.Migrations;
+using Ninjadog.Settings.Validation;
 
 namespace Ninjadog.CLI.Commands;
 
@@ -22,11 +24,15 @@ internal sealed class EvolveCommand
             var projectRoot = Path.GetDirectoryName(Path.GetFullPath(filePath))!;
             var currentJson = File.ReadAllText(filePath);
 
-            var currentSettings = AnsiConsole.Status()
-                .Spinner(Spinner.Known.Dots)
-                .SpinnerStyle(new Style(Color.Cyan))
-                .Start("Loading ninjadog.json...", _ =>
-                    NinjadogSettings.FromJsonString(currentJson, projectRoot));
+            var validation = NinjadogConfigValidator.Validate(currentJson, projectRoot);
+            SpectreWriteHelpers.WriteDiagnostics(validation.Diagnostics);
+            if (!validation.IsValid)
+            {
+                MarkupLine("[red]Error:[/] the configuration is not valid. Nothing was written.");
+                return 1;
+            }
+
+            var currentSettings = NinjadogSettings.FromJsonString(currentJson, projectRoot);
 
             if (!SchemaState.Exists(projectRoot))
             {
@@ -51,11 +57,21 @@ internal sealed class EvolveCommand
             if (operations.Count == 0)
             {
                 MarkupLine("[dim]No SQL migration operations needed for these changes.[/]");
-                SchemaState.Save(projectRoot, currentJson);
+                if (!settings.DryRun)
+                {
+                    SchemaState.Save(projectRoot, currentJson);
+                }
+
                 return 0;
             }
 
             RenderOperations(operations);
+
+            var warnings = operations.Count(operation => operation.IsWarning);
+            if (warnings > 0)
+            {
+                MarkupLine($"[yellow]Read the SQL before you run it: {warnings} of {operations.Count} operations can lose data, can fail, or need your work.[/]");
+            }
 
             if (settings.DryRun)
             {
@@ -81,8 +97,7 @@ internal sealed class EvolveCommand
         }
         catch (Exception e)
         {
-            WriteLine();
-            WriteException(e);
+            MarkupLine($"[red]Error:[/] {e.Message.EscapeMarkup()}");
             return 1;
         }
     }
@@ -255,7 +270,7 @@ internal sealed class EvolveCommand
             parts.Add($"-{string.Join(", -", e.RemovedValues)}");
         }
 
-        return string.Join("; ", parts);
+        return parts.Count > 0 ? string.Join("; ", parts) : "order changed";
     }
 
     private static void RenderOperations(IReadOnlyList<MigrationOperation> operations)

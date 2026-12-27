@@ -194,14 +194,13 @@ public sealed class FullWorkflowTests(NinjadogUiFixture server, PlaywrightFixtur
         await Page.ClickAsync("#entity-add-confirm");
         await Page.ClickAsync(".preset-btn[data-preset='id'][data-entity='Book']");
 
-        // Add relationship on Author: hasMany books
+        // Add relationship on Author: one author has many books
         await Page.ClickAsync(".rel-add-btn[data-entity='Author']");
         await Page.FillAsync(".rel-add-input[data-entity='Author']", "books");
         await Page.ClickAsync(".rel-add-confirm[data-entity='Author']");
 
-        // Set target entity and foreign key
-        await Page.FillAsync("tr[data-entity='Author'][data-rel='books'] .rel-field[data-key='targetEntity']", "Book");
-        await Page.FillAsync("tr[data-entity='Author'][data-rel='books'] .rel-field[data-key='foreignKey']", "authorId");
+        // Set the related entity
+        await Page.FillAsync("tr[data-entity='Author'][data-rel='books'] .rel-field[data-key='relatedEntity']", "Book");
 
         await SaveAndWaitAsync();
 
@@ -213,9 +212,8 @@ public sealed class FullWorkflowTests(NinjadogUiFixture server, PlaywrightFixtur
             .GetProperty("relationships")
             .GetProperty("books");
 
-        rels.GetProperty("type").GetString().ShouldBe("hasMany");
-        rels.GetProperty("targetEntity").GetString().ShouldBe("Book");
-        rels.GetProperty("foreignKey").GetString().ShouldBe("authorId");
+        rels.GetProperty("relationshipType").GetString().ShouldBe("OneToMany");
+        rels.GetProperty("relatedEntity").GetString().ShouldBe("Book");
     }
 
     [Fact]

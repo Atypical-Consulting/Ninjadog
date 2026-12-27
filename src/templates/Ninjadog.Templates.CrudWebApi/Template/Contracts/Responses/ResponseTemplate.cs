@@ -1,4 +1,4 @@
-﻿namespace Ninjadog.Templates.CrudWebAPI.Template.Contracts.Responses;
+namespace Ninjadog.Templates.CrudWebAPI.Template.Contracts.Responses;
 
 /// <summary>
 /// This template generates the response for a given entity.
@@ -24,7 +24,7 @@ public sealed class ResponseTemplate
 
               public partial class {{st.ClassModelResponse}}
               {
-              {{entity.GenerateMemberProperties()}}
+              {{EntityCode.GenerateResponseProperties(entity)}}
               }
               """;
 

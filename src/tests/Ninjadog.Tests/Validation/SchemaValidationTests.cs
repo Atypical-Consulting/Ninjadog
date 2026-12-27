@@ -241,7 +241,7 @@ public class SchemaValidationTests
                 "description": "A test app",
                 "rootNamespace": "Test.App"
               },
-              "entities": {},
+              "entities": { "Item": { "properties": { "Id": { "type": "int", "isKey": true } } } },
               "enums": {
                 "Color": ["Red", "Green", "Blue"]
               }
@@ -264,6 +264,20 @@ public class SchemaValidationTests
     {
         var result = NinjadogConfigValidator.Validate("{ invalid }");
         Assert.False(result.IsValid);
-        Assert.Contains(result.Diagnostics, d => d.Code == "SCHEMA");
+        Assert.Contains(result.Diagnostics, d => d.Code == "PARSE");
+    }
+
+    [Theory]
+    [InlineData("\"config\": {", "\"config\": { \"softDeletes\": true,", "/config/softDeletes", "Unknown property 'softDeletes'. Allowed here: name,")]
+    [InlineData("\"isKey\": true", "\"isKey\": true, \"nullable\": true", "/entities/TodoItem/properties/Id/nullable", "Allowed here: type, isKey,")]
+    [InlineData("\"config\": {", "\"config\": { \"databaseProvider\": \"mysql\",", "/config/databaseProvider", "Expected one of: sqlite, postgresql, sqlserver.")]
+    [InlineData("\"Title\"", "\"The title\"", "/entities/TodoItem/properties/The title", "Property names must be valid identifiers")]
+    [InlineData("\"config\": {", "\"config\": { \"name\": \"Twice\",", "$", "Duplicate property 'name'")]
+    public void Validate_Mistake_ReportsWhereAndWhatIsExpected(string valid, string mistake, string path, string message)
+    {
+        var diagnostic = Assert.Single(SchemaValidator.Validate(ValidMinimalJson.Replace(valid, mistake, StringComparison.Ordinal)).Diagnostics);
+
+        Assert.Equal(path, diagnostic.Path);
+        Assert.Contains(message, diagnostic.Message, StringComparison.Ordinal);
     }
 }

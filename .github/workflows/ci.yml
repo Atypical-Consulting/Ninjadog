@@ -66,3 +66,16 @@ jobs:
             10.0.x
             11.0.x
       - run: dotnet run build.cs -- test-e2e
+
+  # Generates sample projects, compiles them and runs their tests over HTTP.
+  test-generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet run build.cs -- test-generated

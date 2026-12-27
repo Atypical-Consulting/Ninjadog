@@ -5,44 +5,6 @@ using Ninjadog.Settings.Extensions.Entities.Properties;
 
 namespace Ninjadog.Tests.Settings;
 
-public class NinjadogEntityPropertyWithKeyTests
-{
-    [Fact]
-    public void GenerateMemberProperty_StringType_IncludesDefaultBang()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("Name", new NinjadogEntityProperty("string", false));
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("public string Name { get; init; } = default!;", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperty_IntType_NoDefault()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("Count", new NinjadogEntityProperty("Int32", false));
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("public Int32 Count { get; init; }", result);
-        Assert.DoesNotContain("default!", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperty_GuidType_NoDefault()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("Id", new NinjadogEntityId());
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("public Guid Id { get; init; }", result);
-        Assert.DoesNotContain("default!", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperty_BoolType_NoDefault()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("IsActive", new NinjadogEntityProperty<bool>());
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("Boolean IsActive { get; init; }", result);
-        Assert.DoesNotContain("default!", result);
-    }
-}
-
 public class NinjadogEntityPropertiesExtensionsTests
 {
     [Fact]
@@ -100,31 +62,6 @@ public class NinjadogEntityWithKeyTests
         var entity = Helpers.TestEntities.CreateGuidKeyEntity();
         Assert.Equal("TodoItem", entity.StringTokens.Model);
         Assert.Equal("/todo-items", entity.StringTokens.ModelEndpoint);
-    }
-
-    [Fact]
-    public void GenerateMemberProperties_GeneratesAllProperties()
-    {
-        var entity = Helpers.TestEntities.CreateGuidKeyEntity();
-        var result = entity.GenerateMemberProperties();
-
-        Assert.Contains("Id", result);
-        Assert.Contains("Title", result);
-        Assert.Contains("Description", result);
-        Assert.Contains("IsCompleted", result);
-        Assert.Contains("DueDate", result);
-        Assert.Contains("Priority", result);
-        Assert.Contains("Cost", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperties_ContainsAllPropertyNames()
-    {
-        var entity = Helpers.TestEntities.CreateStringOnlyEntity();
-        var result = entity.GenerateMemberProperties();
-
-        Assert.Contains("Name { get; init; }", result);
-        Assert.Contains("Color { get; init; }", result);
     }
 }
 
@@ -271,6 +208,37 @@ public class NinjadogInitialSettingsTests
     }
 
     [Fact]
+    public void FromJsonString_SaveGeneratedFilesMissing_IsTrue()
+    {
+        const string json = """
+            {
+              "config": { "name": "A", "version": "1.0.0", "description": "d", "rootNamespace": "A" },
+              "entities": {}
+            }
+            """;
+
+        Assert.True(NinjadogSettings.FromJsonString(json).Config.SaveGeneratedFiles);
+    }
+
+    [Fact]
+    public void FromJsonString_FeaturesDirectlyUnderConfig_AreRead()
+    {
+        const string json = """
+            {
+              "config": {
+                "name": "A", "version": "1.0.0", "description": "d", "rootNamespace": "A",
+                "softDelete": true, "auditing": true, "aot": true, "databaseProvider": "postgresql"
+              },
+              "entities": {}
+            }
+            """;
+
+        var config = NinjadogSettings.FromJsonString(json).Config;
+
+        Assert.True(config is { SoftDelete: true, Auditing: true, Aot: true, DatabaseProvider: "postgresql" });
+    }
+
+    [Fact]
     public void FromJsonString_WithoutAuthConfig_AuthIsNull()
     {
         const string json = """
@@ -378,7 +346,7 @@ public class NinjadogInitialSettingsTests
 
         Assert.Equal("TodoApp", settings.Config.Name);
         Assert.Equal(".", settings.Config.OutputPath);
-        Assert.False(settings.Config.SaveGeneratedFiles);
+        Assert.True(settings.Config.SaveGeneratedFiles);
         Assert.Null(settings.Config.Cors);
         Assert.False(settings.Config.SoftDelete);
         Assert.False(settings.Config.Auditing);

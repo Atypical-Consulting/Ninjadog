@@ -1,4 +1,5 @@
 using Ninjadog.Settings;
+using Ninjadog.Settings.Validation;
 using Ninjadog.Templates.CrudWebAPI.Setup;
 using Ninjadog.Templates.CrudWebAPI.UseCases;
 using Shouldly;
@@ -28,6 +29,15 @@ public class UseCaseTemplateTests
     }
 
     [Fact]
+    public void UseCases_WrittenByInit_AreValid()
+    {
+        foreach (var settings in new[] { UseCaseSettings.TodoApp(), UseCaseSettings.RestaurantBooking() })
+        {
+            NinjadogConfigValidator.Validate(settings.ToJsonString()).Errors.ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
     public void TodoApp_Entities_HaveExpectedCount()
     {
         var settings = UseCaseSettings.TodoApp();
@@ -43,9 +53,8 @@ public class UseCaseTemplateTests
         var settings = UseCaseSettings.TodoApp();
         var todoList = settings.Entities["TodoList"];
         todoList.Relationships.ShouldNotBeNull();
-        todoList.Relationships.Count.ShouldBe(2);
+        todoList.Relationships.Count.ShouldBe(1);
         todoList.Relationships.ShouldContainKey("Items");
-        todoList.Relationships.ShouldContainKey("Categories");
     }
 
     [Fact]

@@ -27,12 +27,12 @@ public class TokenServiceTemplate : AuthTemplateBase
 
               public class TokenService(IConfiguration config) : ITokenService
               {
-                  public string GenerateToken(string userId, string email, IEnumerable<string> roles)
+                  public (string Token, DateTime ExpiresAt) GenerateToken(string userId, string email, IEnumerable<string> roles)
                   {
                       var secret = config["Jwt:Secret"]
                           ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
-                      var issuer = config["Jwt:Issuer"] ?? "{{auth.Issuer}}";
-                      var audience = config["Jwt:Audience"] ?? "{{auth.Audience}}";
+                      var issuer = config["Jwt:Issuer"] ?? {{CSharp.Literal(auth.Issuer)}};
+                      var audience = config["Jwt:Audience"] ?? {{CSharp.Literal(auth.Audience)}};
                       var expirationMinutes = int.TryParse(config["Jwt:ExpirationMinutes"], out var exp)
                           ? exp
                           : {{auth.TokenExpirationMinutes}};
@@ -52,14 +52,15 @@ public class TokenServiceTemplate : AuthTemplateBase
                           claims.Add(new Claim(ClaimTypes.Role, role));
                       }
 
+                      var expiresAt = DateTime.UtcNow.AddMinutes(expirationMinutes);
                       var token = new JwtSecurityToken(
                           issuer: issuer,
                           audience: audience,
                           claims: claims,
-                          expires: DateTime.UtcNow.AddMinutes(expirationMinutes),
+                          expires: expiresAt,
                           signingCredentials: credentials);
 
-                      return new JwtSecurityTokenHandler().WriteToken(token);
+                      return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
                   }
               }
               """;

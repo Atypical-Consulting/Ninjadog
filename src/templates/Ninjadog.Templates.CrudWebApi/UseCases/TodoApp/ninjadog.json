@@ -21,10 +21,6 @@
         "Items": {
           "relatedEntity": "TodoItem",
           "relationshipType": "OneToMany"
-        },
-        "Categories": {
-          "relatedEntity": "TodoCategory",
-          "relationshipType": "OneToMany"
         }
       }
     },
@@ -42,6 +38,13 @@
         },
         "DueDate": {
           "type": "DateTime"
+        },
+        "TodoListId": {
+          "type": "Guid",
+          "required": true
+        },
+        "TodoCategoryId": {
+          "type": "Guid"
         }
       }
     },
@@ -59,6 +62,12 @@
         },
         "Icon": {
           "type": "string"
+        }
+      },
+      "relationships": {
+        "Items": {
+          "relatedEntity": "TodoItem",
+          "relationshipType": "OneToMany"
         }
       },
       "seedData": "todo-categories.csv"

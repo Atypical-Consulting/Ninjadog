@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ninjadog.Settings.Validation;
 using Ninjadog.Tests.E2E.Fixtures;
 using Shouldly;
 
@@ -103,11 +104,11 @@ public sealed class TemplatePickerTests(NinjadogUiFixture server, PlaywrightFixt
         await Page.ClickAsync("[data-template='ecommerce']");
         await WaitForToastAsync("Template applied");
 
-        // Config tab should have postgres selected
+        // Config tab should have PostgreSQL selected
         await SwitchTabAsync("config");
         var provider = await Page.EvalOnSelectorAsync<string>(
             "[data-field='databaseProvider']", "el => el.value");
-        provider.ShouldBe("postgres");
+        provider.ShouldBe("postgresql");
 
         // Soft delete and auditing should be checked
         var softDelete = await Page.EvalOnSelectorAsync<bool>(
@@ -154,5 +155,20 @@ public sealed class TemplatePickerTests(NinjadogUiFixture server, PlaywrightFixt
         // Entities tab should be active
         var entitiesActive = await Page.WaitForSelectorAsync("#tab-entities.tab-content-active");
         entitiesActive.ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData("todo")]
+    [InlineData("blog")]
+    [InlineData("ecommerce")]
+    public async Task TemplatePicker_EveryTemplate_IsAValidConfiguration(string template)
+    {
+        await NavigateToUiAsync();
+        await Page.ClickAsync("#btn-start-template");
+        await Page.ClickAsync($"[data-template='{template}']");
+        await WaitForToastAsync("Template applied");
+        await SaveAndWaitAsync();
+
+        NinjadogConfigValidator.Validate(Server.ReadSavedConfig()!).Diagnostics.ShouldBeEmpty();
     }
 }

@@ -1,71 +1,52 @@
 ---
 title: Contributing
-description: "How to contribute to Ninjadog: setup, development workflow, snapshot testing, and project structure guide."
+description: "Build Ninjadog, run its tests, change a template and update the snapshots."
 layout: default
-nav_order: 9
+nav_order: 10
 ---
 
 # Contributing
 {: .no_toc }
 
-Contributions are welcome! Here's how to get started.
-{: .fs-6 .fw-300 }
-
-<details open markdown="block">
-  <summary>Table of contents</summary>
-  {: .text-delta }
 1. TOC
 {:toc}
-</details>
 
 ---
 
-## Getting Started
+## Build and test
+
+You need the .NET 11 SDK and the .NET 10 SDK.
 
 ```bash
 git clone https://github.com/Atypical-Consulting/Ninjadog.git
-cd ninjadog
-dotnet build
-dotnet test
+cd Ninjadog
+dotnet run build.cs -- test
 ```
 
-{: .tip }
-> All tests should pass before you start making changes. If they don't, open an issue.
+`dotnet run build.cs` lists the other targets. `pack` builds the NuGet package, and `install` installs the tool from your working copy.
 
-## Development Workflow
+## Send a change
 
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Run the tests: `dotnet test`
-4. Commit using [conventional commits](https://www.conventionalcommits.org/) (`git commit -m 'feat: add amazing feature'`)
-5. Push to the branch (`git push origin feature/amazing-feature`)
-6. Open a Pull Request
+1. Fork the repository and create a branch from `dev`.
+2. Change the code, with a test.
+3. Run `dotnet run build.cs -- test`.
+4. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `fix: quote table names`.
+5. Open a pull request against `dev`.
 
-## Where to Look
+## Where to look
 
-| Area | Path |
+| What | Where |
 |---|---|
-| Generator templates | `src/templates/Ninjadog.Templates.CrudWebApi/` |
-| Snapshot tests | `src/tests/Ninjadog.Tests/Templates/` |
-| CLI commands | `src/tools/Ninjadog.CLI/` |
-| Generator docs | `doc/generators/` |
-| This documentation | `docs/` |
+| Templates | `src/templates/Ninjadog.Templates.CrudWebApi/Template/` |
+| List of templates | `src/templates/Ninjadog.Templates.CrudWebApi/Setup/CrudTemplates.cs` |
+| Validation rules | `src/library/Ninjadog.Settings/Validation/` |
+| Commands and MCP server | `src/tools/Ninjadog.CLI/` |
+| Tests | `src/tests/Ninjadog.Tests/` |
+| Skill and plugin for agents | `skills/ninjadog/`, `.claude-plugin/` |
+| This site | `docs/` |
 
-## Testing
+## Snapshot tests
 
-Ninjadog uses **snapshot testing** -- each generator has a corresponding expected output file. When you modify a generator:
+The tests compare what a template generates with a `.verified.txt` file. When you change a template on purpose, delete the `.verified.txt` file, run the test again, read the new file, and commit it.
 
-1. Run `dotnet test` to see if snapshots still match
-2. If your change is intentional, update the snapshot files in `src/tests/Ninjadog.Tests/Templates/`
-3. Run tests again to confirm they pass
-
-## Useful Links
-
-- [Getting Started](/Ninjadog/getting-started) -- Install and run Ninjadog for the first time
-- [Configuration Reference](/Ninjadog/configuration) -- Understand the ninjadog.json format
-- [Generators](/Ninjadog/generators) -- Overview of all code generators
-- [Generated Examples](/Ninjadog/examples) -- See what the generators produce
-
-## License
-
-This project is licensed under the Apache License 2.0 -- see the [LICENSE](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/LICENSE) file for details.
+A template must not use the date, a random value, the culture of the machine or the order of a hash table. The same input must give the same bytes.

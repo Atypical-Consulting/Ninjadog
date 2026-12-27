@@ -41,21 +41,4 @@ public sealed record ConfigDiff(
         || AuthChanged
         || RateLimitChanged
         || VersioningChanged;
-
-    /// <summary>
-    /// Gets a ConfigDiff with no changes.
-    /// </summary>
-    public static ConfigDiff None { get; } = new(
-        false,
-        null,
-        false,
-        null,
-        false,
-        null,
-        null,
-        false,
-        false,
-        false,
-        false,
-        false);
 }

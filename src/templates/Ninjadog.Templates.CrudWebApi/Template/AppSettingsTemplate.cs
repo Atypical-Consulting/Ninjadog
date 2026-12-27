@@ -1,3 +1,5 @@
+using Ninjadog.Templates.CrudWebAPI.Template.Database;
+
 namespace Ninjadog.Templates.CrudWebAPI.Template;
 
 /// <summary>
@@ -12,13 +14,15 @@ public class AppSettingsTemplate : NinjadogTemplate
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
         var auth = ninjadogSettings.Config.Auth;
+        var connectionString = DatabaseProviderHelper.GetConnectionString(
+            ninjadogSettings.Config.Name, ninjadogSettings.Config.DatabaseProvider);
         const string fileName = "appsettings.json";
 
         var content =
             $$"""
               {
                 "Database": {
-                  "ConnectionString": "Data Source=./{{ninjadogSettings.Config.Name}}.db"
+                  "ConnectionString": {{CSharp.Json(connectionString)}}
                 },
               {{GenerateJwtSection(auth)}}  "Serilog": {
                   "Using": ["Serilog.Sinks.Console", "Serilog.Sinks.File"],
@@ -47,7 +51,7 @@ public class AppSettingsTemplate : NinjadogTemplate
                       }
                     }
                   ],
-                  "Enrich": ["FromLogContext", "WithMachineName", "WithThreadId"]
+                  "Enrich": ["FromLogContext"]
                 },
                 "AllowedHosts": "*"
               }
@@ -65,9 +69,8 @@ public class AppSettingsTemplate : NinjadogTemplate
 
         return $$"""
                    "Jwt": {
-                     "Secret": "YOUR-SECRET-KEY-MIN-32-CHARACTERS-LONG-REPLACE-IN-PRODUCTION",
-                     "Issuer": "{{auth.Issuer}}",
-                     "Audience": "{{auth.Audience}}",
+                     "Issuer": {{CSharp.Json(auth.Issuer)}},
+                     "Audience": {{CSharp.Json(auth.Audience)}},
                      "ExpirationMinutes": {{auth.TokenExpirationMinutes}}
                    },
 

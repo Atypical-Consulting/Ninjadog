@@ -23,12 +23,13 @@ internal static class JsonElementExtensions
                 : property.GetString();
     }
 
-    internal static bool GetOptionalBoolean(this JsonElement element, string propertyName)
+    internal static bool GetOptionalBoolean(this JsonElement element, string propertyName, bool defaultValue = false)
     {
-        return element.TryGetOptionalProperty(propertyName, out var property)
-            && (property.ValueKind is not JsonValueKind.True and not JsonValueKind.False
+        return !element.TryGetOptionalProperty(propertyName, out var property)
+            ? defaultValue
+            : property.ValueKind is not JsonValueKind.True and not JsonValueKind.False
                 ? throw new JsonException($"Expected '{propertyName}' to be a JSON boolean.")
-                : property.GetBoolean());
+                : property.GetBoolean();
     }
 
     internal static int? GetOptionalInt32(this JsonElement element, string propertyName)
@@ -38,6 +39,14 @@ internal static class JsonElementExtensions
             : property.ValueKind != JsonValueKind.Number
                 ? throw new JsonException($"Expected '{propertyName}' to be a JSON number.")
                 : property.GetInt32();
+    }
+
+    internal static decimal? GetOptionalDecimal(this JsonElement element, string propertyName)
+    {
+        // The division drops trailing zeros: 1.0 becomes 1, which is also a valid int literal.
+        return !element.TryGetOptionalProperty(propertyName, out var property)
+            ? null
+            : property.GetDecimal() / 1.0000000000000000000000000000m;
     }
 
     internal static string[]? GetOptionalStringArray(this JsonElement element, string propertyName)

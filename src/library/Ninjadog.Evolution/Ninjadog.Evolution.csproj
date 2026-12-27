@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\Ninjadog.Helpers\Ninjadog.Helpers.csproj" />
-    <ProjectReference Include="..\Ninjadog.Settings\Ninjadog.Settings.csproj" />
+    <ProjectReference Include="..\..\templates\Ninjadog.Templates.CrudWebApi\Ninjadog.Templates.CrudWebApi.csproj" />
   </ItemGroup>
 
 </Project>

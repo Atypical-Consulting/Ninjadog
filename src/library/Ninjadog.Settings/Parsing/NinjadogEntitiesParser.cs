@@ -57,8 +57,8 @@ internal static class NinjadogEntitiesParser
                 Required: prop.Value.GetOptionalBoolean("required"),
                 MaxLength: prop.Value.GetOptionalInt32("maxLength"),
                 MinLength: prop.Value.GetOptionalInt32("minLength"),
-                Min: prop.Value.GetOptionalInt32("min"),
-                Max: prop.Value.GetOptionalInt32("max"),
+                Min: prop.Value.GetOptionalDecimal("min"),
+                Max: prop.Value.GetOptionalDecimal("max"),
                 Pattern: prop.Value.GetOptionalString("pattern")));
         }
 
@@ -92,7 +92,9 @@ internal static class NinjadogEntitiesParser
         foreach (var seedItem in seedArray.EnumerateArray())
         {
             var row = new Dictionary<string, object>();
-            foreach (var field in seedItem.EnumerateObject())
+
+            // A null field is left out of the row, so the column gets its database default: NULL.
+            foreach (var field in seedItem.EnumerateObject().Where(f => f.Value.ValueKind != JsonValueKind.Null))
             {
                 row[field.Name] = field.Value.ValueKind switch
                 {

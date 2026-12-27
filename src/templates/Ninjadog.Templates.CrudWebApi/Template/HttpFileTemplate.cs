@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Ninjadog.Templates.CrudWebAPI.Template;
 
 /// <summary>
@@ -13,124 +11,70 @@ public class HttpFileTemplate : NinjadogTemplate
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOne(NinjadogSettings ninjadogSettings)
     {
-        var appName = ninjadogSettings.Config.Name;
-        var fileName = $"{appName}.CrudWebAPI.http";
-        var entities = ninjadogSettings.Entities.FromKeys();
+        var config = ninjadogSettings.Config;
+        var fileName = $"{config.Name}.CrudWebAPI.http";
 
-        var sections = new List<string>
-        {
-            $"@{appName}.CrudWebAPI_HostAddress = http://localhost:5111",
-        };
+        var variables = config.Auth is null
+            ? "@host = http://localhost:5084"
+            : $"@host = http://localhost:5084\n# Paste the token that POST {EntityCode.GetUrl("/api/auth/login", config.Versioning)} returns\n@token = ";
 
-        foreach (var entity in entities)
-        {
-            sections.Add(GenerateEntitySection(appName, entity));
-        }
+        var sections = ninjadogSettings.Entities.FromKeys().Select(e => GenerateEntitySection(e, config));
 
-        var content = string.Join(Environment.NewLine + Environment.NewLine, sections);
-
-        return CreateNinjadogContentFile(fileName, content, false);
+        return CreateNinjadogContentFile(fileName, string.Join("\n\n", sections.Prepend(variables)), false);
     }
 
-    private static string GenerateEntitySection(string appName, NinjadogEntityWithKey entity)
+    private static string GenerateEntitySection(NinjadogEntityWithKey entity, NinjadogConfiguration config)
     {
         var st = entity.StringTokens;
-        var entityKey = entity.Properties.GetEntityKey();
-        var hostVar = $"{{{{{appName}.CrudWebAPI_HostAddress}}}}";
-        var sampleId = GetSampleId(entityKey.Type);
-        var nonKeyProperties = entity.Properties.FromKeys().Where(p => !p.IsKey).ToList();
-        var jsonBody = GenerateJsonBody(nonKeyProperties);
+        var key = entity.Properties.GetEntityKey();
+        var url = $"{{{{host}}}}{EntityCode.GetUrl(st.ModelEndpoint, config.Versioning)}";
+        var id = CSharp.TypeName(key.Type) == "Guid"
+            ? Guid.Empty.ToString()
+            : Uri.EscapeDataString(SampleValues.Get(key)?.Json.Trim('"') ?? "id");
+        var authorization = config.Auth is null ? string.Empty : "\nAuthorization: Bearer {{token}}";
 
-        const string template =
-            """
-            # Get all {0}
-            GET {1}{2}
-            Accept: application/json
+        return $$"""
+                 # Get all {{st.ModelsHumanized}}
+                 GET {{url}}
+                 Accept: application/json
 
-            ###
+                 ###
 
-            # Get {3} by id
-            GET {1}{2}/{4}
-            Accept: application/json
+                 # Get {{st.ModelHumanized}} by id
+                 GET {{url}}/{{id}}
+                 Accept: application/json
 
-            ###
+                 ###
 
-            # Create a new {3}
-            POST {1}{2}
-            Content-Type: application/json
+                 # Create a new {{st.ModelHumanized}}
+                 POST {{url}}
+                 Content-Type: application/json{{authorization}}
 
-            {5}
+                 {{GenerateJsonBody(entity, includeKey: entity.HasClientKey())}}
 
-            ###
+                 ###
 
-            # Update a {3}
-            PUT {1}{2}/{4}
-            Content-Type: application/json
+                 # Update a {{st.ModelHumanized}}
+                 PUT {{url}}/{{id}}
+                 Content-Type: application/json{{authorization}}
 
-            {5}
+                 {{GenerateJsonBody(entity, includeKey: false)}}
 
-            ###
+                 ###
 
-            # Delete a {3}
-            DELETE {1}{2}/{4}
+                 # Delete a {{st.ModelHumanized}}
+                 DELETE {{url}}/{{id}}{{authorization}}
 
-            ###
-            """;
-
-        return string.Format(
-            CultureInfo.InvariantCulture,
-            template,
-            st.ModelsHumanized,
-            hostVar,
-            st.ModelEndpoint,
-            st.ModelHumanized,
-            sampleId,
-            jsonBody);
+                 ###
+                 """;
     }
 
-    private static string GenerateJsonBody(List<NinjadogEntityPropertyWithKey> properties)
+    private static string GenerateJsonBody(NinjadogEntityWithKey entity, bool includeKey)
     {
-        var lines = new List<string>();
+        var lines = entity.Properties.FromKeys()
+            .Where(p => includeKey || !p.IsKey)
+            .Select(p => $"  \"{char.ToLowerInvariant(p.PascalKey[0])}{p.PascalKey[1..]}\": {SampleValues.Get(p)?.Json ?? "null"}");
 
-        for (var i = 0; i < properties.Count; i++)
-        {
-            var prop = properties[i];
-            var jsonKey = char.ToLowerInvariant(prop.Key[0]) + prop.Key[1..];
-            var value = GetSampleJsonValue(prop.Type);
-            var comma = i < properties.Count - 1 ? "," : string.Empty;
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "  \"{0}\": {1}{2}", jsonKey, value, comma));
-        }
-
-        return "{" + Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine + "}";
-    }
-
-    private static string GetSampleId(string typeName)
-    {
-        return typeName switch
-        {
-            "Guid" => "00000000-0000-0000-0000-000000000000",
-            "Int32" => "1",
-            "Int64" => "1",
-            _ => "id"
-        };
-    }
-
-    private static string GetSampleJsonValue(string typeName)
-    {
-        return typeName switch
-        {
-            "String" => "\"string\"",
-            "Int32" => "0",
-            "Int64" => "0",
-            "Decimal" => "0.0",
-            "Double" => "0.0",
-            "Single" => "0.0",
-            "Boolean" => "false",
-            "Guid" => "\"00000000-0000-0000-0000-000000000000\"",
-            "DateTime" => "\"2024-01-01T00:00:00\"",
-            "DateOnly" => "\"2024-01-01\"",
-            "TimeOnly" => "\"00:00:00\"",
-            _ => "null"
-        };
+        return $"{{\n{string.Join(",\n", lines)}\n}}";
     }
 }

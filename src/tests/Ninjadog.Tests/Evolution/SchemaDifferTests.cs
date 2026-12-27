@@ -131,7 +131,6 @@ public class SchemaDifferTests
 
         diff.HasChanges.ShouldBeTrue();
         var entity = diff.ModifiedEntities.First();
-        entity.HasTypeChanges.ShouldBeTrue();
 
         var propDiff = entity.ModifiedProperties.First();
         propDiff.TypeChanged.ShouldBeTrue();
@@ -160,7 +159,6 @@ public class SchemaDifferTests
 
         diff.HasChanges.ShouldBeTrue();
         var propDiff = diff.ModifiedEntities.First().ModifiedProperties.First();
-        propDiff.OnlyConstraintsChanged.ShouldBeTrue();
         propDiff.TypeChanged.ShouldBeFalse();
     }
 
@@ -383,15 +381,6 @@ public class SchemaDifferTests
         diff.ConfigChanges.SoftDeleteChanged.ShouldBeTrue();
         diff.ConfigChanges.DatabaseProviderChanged.ShouldBeTrue();
         diff.EnumChanges.Count.ShouldBe(1);
-    }
-
-    [Fact]
-    public void None_HasNoChanges()
-    {
-        SchemaDiff.None.HasChanges.ShouldBeFalse();
-        SchemaDiff.None.EntityChanges.ShouldBeEmpty();
-        SchemaDiff.None.EnumChanges.ShouldBeEmpty();
-        SchemaDiff.None.ConfigChanges.HasChanges.ShouldBeFalse();
     }
 
     private sealed class TestEntitiesWithExtra : NinjadogEntities

@@ -79,23 +79,6 @@ public abstract class NinjadogTemplate
     }
 
     /// <summary>
-    /// Gets the FastEndpoints route constraint string for a given type name.
-    /// </summary>
-    /// <param name="typeName">The CLR type name (e.g., "Guid", "Int32").</param>
-    /// <returns>The corresponding route constraint string.</returns>
-    protected static string GetRouteConstraint(string typeName)
-    {
-        return typeName switch
-        {
-            "Guid" => "guid",
-            "Int32" => "int",
-            "Int64" => "long",
-            "String" => "alpha",
-            _ => string.Empty
-        };
-    }
-
-    /// <summary>
     /// Generates a FastEndpoints Version() call for the given API version.
     /// Returns an empty string when no version is specified.
     /// </summary>

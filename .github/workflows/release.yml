@@ -66,7 +66,7 @@ jobs:
       - name: Build, test and pack
         run: |
           # web-ui runs npm ci and npm run build, and fails when the committed dist differs
-          dotnet run build.cs -- web-ui test test-e2e pack
+          dotnet run build.cs -- web-ui test test-e2e test-generated pack
       - name: Check that the package version is the release's
         run: test -f "artifacts/pkg/Ninjadog.${{ needs.release-please.outputs.version }}.nupkg"
       # Exchanges the OIDC token for a NuGet key valid about one hour, so no long-lived key is stored.

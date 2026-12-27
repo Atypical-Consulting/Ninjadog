@@ -23,7 +23,7 @@ public sealed class DomainEntityTemplate : NinjadogTemplate
 
               public partial class {{st.Model}}
               {
-              {{entity.GenerateMemberProperties()}}
+              {{EntityCode.GenerateModelProperties(entity)}}
               }
               """;
 

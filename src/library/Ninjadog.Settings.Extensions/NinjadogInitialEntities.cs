@@ -16,8 +16,8 @@ public sealed class NinjadogInitialEntities : NinjadogEntities
             new NinjadogEntityProperties
             {
                 { "Id", new NinjadogEntityId() },
-                { "FirstName", new NinjadogEntityProperty<string>() },
-                { "LastName", new NinjadogEntityProperty<string>() },
+                { "FirstName", new NinjadogEntityProperty("string") },
+                { "LastName", new NinjadogEntityProperty("string") },
                 { "BirthDate", new NinjadogEntityProperty<DateTime>() },
             }));
     }

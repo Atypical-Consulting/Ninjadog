@@ -9,8 +9,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="UseCases\TodoApp\ninjadog.json" />
-    <AdditionalFiles Include="UseCases\RestaurantBooking\ninjadog.json" />
+    <InternalsVisibleTo Include="Ninjadog.Evolution" />
+    <InternalsVisibleTo Include="Ninjadog.Tests" />
   </ItemGroup>
 
   <ItemGroup>
