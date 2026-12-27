@@ -20,10 +20,10 @@ internal static class ProjectScaffold
         """;
 
     private const string GlobalJson =
-        """
+        $$"""
         {
           "sdk": {
-            "version": "10.0.100",
+            "version": "{{NinjadogTemplateManifest.DotNetVersion}}.100",
             "rollForward": "latestMajor"
           }
         }
@@ -65,6 +65,10 @@ internal static class ProjectScaffold
         NinjadogTemplateManifest manifest,
         string webProject)
     {
+        var aot = settings.Config.Aot
+            ? "\n    <PublishAot>true</PublishAot>\n    <InterceptorsNamespaces>$(InterceptorsNamespaces);Dapper.AOT</InterceptorsNamespaces>"
+            : string.Empty;
+
         var project =
             $"""
              <Project Sdk="Microsoft.NET.Sdk.Web">
@@ -76,11 +80,11 @@ internal static class ProjectScaffold
                  <RollForward>Major</RollForward>
                  <Nullable>enable</Nullable>
                  <ImplicitUsings>enable</ImplicitUsings>
-                 <RootNamespace>{settings.Config.RootNamespace}</RootNamespace>
+                 <RootNamespace>{settings.Config.RootNamespace}</RootNamespace>{aot}
                </PropertyGroup>
 
                <ItemGroup>
-             {NinjadogTemplateManifest.RenderPackageReferences(manifest.NuGetPackages)}
+             {NinjadogTemplateManifest.RenderPackageReferences(manifest.GetPackages(settings.Config))}
                </ItemGroup>
 
              </Project>

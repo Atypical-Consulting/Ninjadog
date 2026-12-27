@@ -1,3 +1,5 @@
+using Ninjadog.Settings.Config;
+
 namespace Ninjadog.Engine.Core.Models;
 
 /// <summary>
@@ -6,19 +8,19 @@ namespace Ninjadog.Engine.Core.Models;
 public abstract class NinjadogTemplateManifest
 {
     /// <summary>
+    /// The .NET version of the generated projects: their target framework, SDK and container images.
+    /// </summary>
+    public const string DotNetVersion = "10.0";
+
+    /// <summary>
     /// The target framework of every generated project.
     /// </summary>
-    public const string TargetFramework = "net10.0";
+    public const string TargetFramework = "net" + DotNetVersion;
 
     /// <summary>
     /// Gets the name of the template set, used as the suffix of the generated web project.
     /// </summary>
     public abstract string Name { get; }
-
-    /// <summary>
-    /// Gets the packages referenced by the generated web project, as "Id:Version".
-    /// </summary>
-    public abstract IReadOnlyList<string> NuGetPackages { get; }
 
     /// <summary>
     /// Gets the templates of this set.
@@ -38,4 +40,11 @@ public abstract class NinjadogTemplateManifest
                 .Select(package => package.Split(':', 2))
                 .Select(parts => $"    <PackageReference Include=\"{parts[0]}\" Version=\"{parts[1]}\" />"));
     }
+
+    /// <summary>
+    /// Gets the packages that the generated web project needs, as "Id:Version".
+    /// </summary>
+    /// <param name="config">The configuration of the project.</param>
+    /// <returns>The packages to reference.</returns>
+    public abstract IReadOnlyList<string> GetPackages(NinjadogConfiguration config);
 }

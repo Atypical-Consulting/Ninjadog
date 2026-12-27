@@ -30,7 +30,7 @@ public sealed class IntegrationTestCsprojTemplate : NinjadogTemplate
                 </PropertyGroup>
 
                 <ItemGroup>
-              {{NinjadogTemplateManifest.RenderPackageReferences(CrudTemplateManifest.TestNuGetPackages)}}
+              {{NinjadogTemplateManifest.RenderPackageReferences(CrudTemplateManifest.TestPackages)}}
                 </ItemGroup>
 
                 <ItemGroup>
