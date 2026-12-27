@@ -6,7 +6,6 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>ninjadog</ToolCommandName>
     <IsPackable>true</IsPackable>
-    <EnablePackageValidation>false</EnablePackageValidation>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +24,10 @@
     <ProjectReference Include="..\..\library\Ninjadog.Engine\Ninjadog.Engine.csproj" />
     <ProjectReference Include="..\..\library\Ninjadog.Evolution\Ninjadog.Evolution.csproj" />
     <ProjectReference Include="..\..\templates\Ninjadog.Templates.CrudWebApi\Ninjadog.Templates.CrudWebApi.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Label="Package files">
+    <None Include="../../../logo.png;../../../LICENSE;../../../README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

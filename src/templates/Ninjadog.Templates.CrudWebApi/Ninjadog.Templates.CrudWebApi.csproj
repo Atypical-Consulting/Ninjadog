@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <RootNamespace>Ninjadog.Templates.CrudWebAPI</RootNamespace>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
