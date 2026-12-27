@@ -2,7 +2,7 @@ name: Deploy Documentation
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
@@ -19,14 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
-      - name: Inject version from latest git tag
+      # Not from the tag: release-please creates it after the push that starts this run.
+      - name: Inject the version
         run: |
-          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
-          sed -i "s/^version: .*/version: \"$VERSION\"/" docs/_config.yml
-          echo "Injected version: $VERSION"
+          VERSION=$(sed -nE 's|.*<Version>([^<]+)</Version>.*|\1|p' Directory.Build.props)
+          test -n "$VERSION"
+          sed -i "s/^version: .*/version: \"v$VERSION\"/" docs/_config.yml
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
