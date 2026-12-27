@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+Releases 1.0.4 to 1.4.0 are described on the [releases page](https://github.com/Atypical-Consulting/Ninjadog/releases). From 1.5.0 on, release-please writes this file.
 
 ## [1.0.3] - 2026-03-11
 
