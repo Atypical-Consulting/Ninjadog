@@ -374,6 +374,126 @@ public sealed class NinjadogBuildTests : IDisposable
         Directory.GetFileSystemEntries(target).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("a.cs", "new")]
+    [InlineData("a.cs", "newer")]
+    [InlineData("a.cs", "old")]
+    [InlineData("A.cs", "new")]
+    public void Apply_InterruptedBuild_CanBeRunAgain(string path, string content)
+    {
+        ProjectWriter.Apply([new("src/a.cs", "old"), new("src/gone.cs", "x")], _directory).Error.ShouldBeNull();
+
+        // No file system accepts this name, so the writing stops there.
+        var interrupted = ProjectWriter.Apply(
+            [new($"src/{path}", "new"), new($"src/{new string('z', 300)}", "x"), new("src/~.cs", "x")], _directory);
+
+        interrupted.Error.ShouldNotBeNull();
+        interrupted.Created.Concat(interrupted.Updated).ShouldContain($"src/{path}");
+        interrupted.Deleted.ShouldContain("src/gone.cs");
+        interrupted.Created.ShouldNotContain("src/~.cs");
+
+        GeneratedFile[] files = [new($"src/{path}", content)];
+        ProjectWriter.Apply(files, _directory, dryRun: true).HasDrift.ShouldBeTrue();
+        var result = ProjectWriter.Apply(files, _directory);
+
+        result.Conflicts.ShouldBeEmpty();
+        Read($"src/{path}").ShouldBe(content);
+        ProjectWriter.Apply(files, _directory, dryRun: true).HasDrift.ShouldBeFalse();
+        Read(ProjectWriter.LockFileName).ShouldNotContain("pending");
+    }
+
+    [Fact]
+    public void Run_WriteFailsHalfway_SaysWhatWasWritten()
+    {
+        WriteConfig(["Item"]);
+        Build();
+        WriteConfig(["Item", new string('Z', 250)]);
+
+        var report = Build();
+
+        report.ExitCode.ShouldBe(BuildReport.Failed);
+        report.IsIncomplete.ShouldBeTrue();
+        report.Digest.ShouldBeNull();
+        report.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe("INCOMPLETE");
+        report.Updated.ShouldContain(ProjectWriter.LockFileName);
+
+        WriteConfig(["Item"]);
+        Build().Success.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData($"{Domain}/Item.cs/mine.txt", $"{Domain}/Item.cs")]
+    [InlineData(Domain, $"{Domain}/Item.cs")]
+    public void Run_SomethingElseInTheWay_IsAConflictEvenWhenForced(string userFile, string conflict)
+    {
+        WriteConfig(["Item"]);
+        Write(userFile, "mine");
+
+        Build(force: true).Conflicts.ShouldBe([conflict]);
+        File.Exists(PathOf(ProjectWriter.LockFileName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Run_ProjectRenamed_ReplacesTheSolutionAndNamesTheFilesOfTheUser()
+    {
+        WriteConfig(["Item"]);
+        Build();
+        WriteConfig(["Item"], name: "Store");
+
+        Build().Diagnostics.ShouldBeEmpty();
+
+        File.Exists(PathOf("Shop.slnx")).ShouldBeFalse();
+        Read("Store.slnx").ShouldContain("src/Store.CrudWebAPI/Store.CrudWebAPI.csproj");
+        Directory.GetDirectories(PathOf("src")).Select(Path.GetFileName).Order().ShouldBe(["Store.CrudWebAPI", "Store.IntegrationTests"]);
+
+        Write("src/Store.CrudWebAPI/Domain/Item.Custom.cs", "// mine");
+        Write("src/Store.CrudWebAPI/obj/x.json", "{}");
+        File.AppendAllText(PathOf("Store.slnx"), "<!-- mine -->");
+        WriteConfig(["Item"], name: "Boutique");
+        var report = Build();
+
+        report.Success.ShouldBeTrue();
+        report.Diagnostics.Select(d => d.Code).ShouldBe(["SOLUTION", "LEFTOVER"]);
+        report.Diagnostics[0].Message.ShouldContain("dotnet sln \"Store.slnx\" remove \"src/Store.CrudWebAPI/Store.CrudWebAPI.csproj\"");
+        report.Diagnostics[0].Message.ShouldContain("dotnet sln \"Store.slnx\" add --include-references false \"src/Boutique.CrudWebAPI/Boutique.CrudWebAPI.csproj\"");
+        report.Diagnostics[1].Message.ShouldContain(": src/Store.CrudWebAPI/Domain/Item.Custom.cs. Move");
+        Read("Store.slnx").ShouldEndWith("<!-- mine -->");
+        File.Exists(PathOf("Boutique.slnx")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Run_SolutionWithoutTheTests_IsAWarning()
+    {
+        WriteConfig(["Item"]);
+        Write("Old.sln", """Project("{0}") = "Shop", "src\Shop.CrudWebAPI\Shop.CrudWebAPI.csproj", "{1}" """);
+
+        var report = Build();
+
+        report.Success.ShouldBeTrue();
+        report.Diagnostics.ShouldHaveSingleItem().Message
+            .ShouldEndWith("run: dotnet sln \"Old.sln\" add --include-references false \"src/Shop.IntegrationTests/Shop.IntegrationTests.csproj\"");
+    }
+
+    [Fact]
+    public void Run_ForcedWithALockThatNamesOtherFiles_KeepsThem()
+    {
+        WriteConfig(["Item", "Other"]);
+        Build();
+        Write("notes.txt", "mine");
+        File.AppendAllText(PathOf($"{Domain}/Other.cs"), "// edited");
+        Write(ProjectWriter.LockFileName, Read(ProjectWriter.LockFileName).Replace("\"files\": {", "\"files\": { \"notes.txt\": \"0\", \"ninjadog.json\": \"0\","));
+        WriteConfig(["Item"]);
+
+        Build().Conflicts.ShouldBe(["notes.txt", $"{Domain}/Other.cs"]);
+        var report = Build(force: true);
+
+        report.Success.ShouldBeTrue();
+        report.Deleted.ShouldContain($"{Domain}/Other.cs");
+        report.Diagnostics.ShouldHaveSingleItem().Message.ShouldContain("notes.txt");
+        Read("notes.txt").ShouldBe("mine");
+        File.Exists(PathOf("ninjadog.json")).ShouldBeTrue();
+    }
+
     [Fact]
     public void ToJson_HasAStableShape()
     {
@@ -396,17 +516,17 @@ public sealed class NinjadogBuildTests : IDisposable
         return NinjadogBuild.Run(PathOf("ninjadog.json"), new CrudTemplateManifest(), check, force);
     }
 
-    private void WriteConfig(string[] entities, string extraConfig = "", string enums = "{}")
+    private void WriteConfig(string[] entities, string extraConfig = "", string enums = "{}", string name = "Shop")
     {
-        var definitions = entities.Select(name =>
+        var definitions = entities.Select(entity =>
             $$"""
-              "{{name}}": { "properties": { "Id": { "type": "Guid", "isKey": true }, "Name": { "type": "string" } } }
+              "{{entity}}": { "properties": { "Id": { "type": "Guid", "isKey": true }, "Name": { "type": "string" } } }
               """);
 
         var json =
             $$"""
               {
-                "config": { "name": "Shop", "version": "1.0.0", "description": "A shop", "rootNamespace": "Shop"{{extraConfig}} },
+                "config": { "name": "{{name}}", "version": "1.0.0", "description": "A shop", "rootNamespace": "Shop"{{extraConfig}} },
                 "entities": { {{string.Join(", ", definitions)}} },
                 "enums": {{enums}}
               }

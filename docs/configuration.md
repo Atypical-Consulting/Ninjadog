@@ -71,7 +71,7 @@ This example uses most settings:
 | `version` | required | Version of your API, such as `1.0.0` |
 | `description` | required | One sentence, shown in Swagger |
 | `rootNamespace` | required | Root namespace, such as `Acme.Library` |
-| `outputPath` | `.` | Where to generate, relative to `ninjadog.json` |
+| `outputPath` | `.` | Where to generate, relative to `ninjadog.json`. Two configurations must not share it |
 | `saveGeneratedFiles` | `true` | `false` makes every build a dry run |
 
 ### features

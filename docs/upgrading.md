@@ -35,7 +35,7 @@ Version 1.x wrote no lock file. Version 2.0 cannot know which files you edited, 
    ```
 
 4. Read `git diff`.
-5. Add the new test project to your solution, because Ninjadog does not change a solution that exists. Replace `Bookshop` with the name of your project:
+5. Add the new test project to your solution, because Ninjadog does not change a solution that exists. The build prints a `SOLUTION` warning with the command until you do. Replace `Bookshop` with the name of your project:
 
    ```bash
    dotnet sln add src/Bookshop.IntegrationTests --include-references false

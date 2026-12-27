@@ -8,7 +8,7 @@ nav_order: 5
 # Validation
 {: .no_toc }
 
-`ninjadog validate` and `ninjadog build` run the same checks. A build with an error writes nothing.
+`ninjadog validate` and `ninjadog build` run the same checks. A build with an error in `ninjadog.json` writes nothing.
 {: .fs-6 .fw-300 }
 
 1. TOC
@@ -26,7 +26,15 @@ The JSON schema is checked first. When it passes, the rules below are checked. A
 | `PARSE` | The file is not valid JSON, or a key appears twice |
 | `SCHEMA` | The structure is wrong: a missing or unknown property, a wrong type, a value that is not allowed |
 | `ERROR` | The build failed for another reason. The message says which |
+| `INCOMPLETE` | The build stopped halfway, so some files were written. Fix the cause and run it again |
 | `PATH` | MCP only: a path is not allowed |
+
+Two warnings are about the files on disk, not about `ninjadog.json`:
+
+| Code | Meaning |
+|---|---|
+| `SOLUTION` | Your solution does not list the generated projects. The message has the commands to run |
+| `LEFTOVER` | Ninjadog kept files that it no longer needs, because they are yours or were edited |
 
 ## Rules
 

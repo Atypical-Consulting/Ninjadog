@@ -44,7 +44,13 @@ public sealed record BuildReport
     public bool Success => ExitCode == Ok;
 
     /// <summary>
-    /// Gets the digest of the generated files, or null when nothing was generated.
+    /// Gets a value indicating whether the build stopped halfway, after it had written some of the files.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsIncomplete => ExitCode == Failed && OutputDirectory is not null;
+
+    /// <summary>
+    /// Gets the digest of the generated files, or null when nothing was generated or the build stopped halfway.
     /// </summary>
     public string? Digest { get; init; }
 

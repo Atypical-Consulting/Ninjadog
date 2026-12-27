@@ -80,7 +80,7 @@ ninjadog build
 | Option | Meaning |
 |---|---|
 | `--check` | Write nothing. Exit with 3 when the files on disk differ from what `ninjadog.json` gives. Use it in CI |
-| `--force` | Overwrite the generated files that were edited by hand |
+| `--force` | Overwrite the generated files that were edited by hand, and delete the edited `.cs` files that are no longer needed, such as those of an entity you removed |
 | `--json` | Print one JSON [report](/Ninjadog/agents#the-report) |
 | `-v`, `--verbose` | List every file |
 
@@ -100,7 +100,13 @@ When `saveGeneratedFiles` is `false`, every build is a dry run.
 
 Line endings do not count: a checkout with CRLF is not an edit.
 
+A build that is killed, or that stops on a disk error, leaves a part of the files. Fix the cause and run it again: the lock file knows which files Ninjadog wrote, even when you change `ninjadog.json` in between.
+
+One output directory belongs to one `ninjadog.json`. **Do not give two configurations the same `outputPath`**: each build deletes the project of the other one.
+
 These files are written once, when they are missing. After that they are yours, and they are not in the lock file: `.gitignore`, `.editorconfig`, `global.json`, `<Name>.slnx` and `appsettings.Development.json`.
+
+When you change `config.name`, the projects get new names. Ninjadog replaces the `.slnx` file if you never changed it. If you did, or if you use your own solution, the build warns you and gives the `dotnet sln` commands to run. It also lists your own files that are still in the directory of the old project: move them.
 
 ## add-entity
 

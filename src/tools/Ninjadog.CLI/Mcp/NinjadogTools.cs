@@ -151,11 +151,12 @@ public static class NinjadogTools
         Writes the generated project and returns { success, digest, outputDirectory, dryRun, created, updated, unchanged, deleted, conflicts, diagnostics, nextSteps }. Building twice changes nothing.
         With config, it replaces ninjadog.json (the source of truth, keep it in git) once it is valid, and entities missing from it lose their generated files: to extend a project, read ninjadog.json and send all of it back with your change. Without config, it builds the ninjadog.json on disk.
         If a generated file was edited by hand, nothing at all is written and conflicts lists it: move that code to a separate partial file, then build again.
+        If diagnostics has INCOMPLETE, a part was written: fix the cause and build again.
         """)]
     public static CallToolResult Build(
         [Description("Absolute path of the project directory. It is created when only its last segment is missing.")] string projectDirectory,
         [Description("The whole new ninjadog.json content, as a JSON object. Omit it to use the file on disk.")] JsonNode? config = null,
-        [Description("Overwrite files edited by hand. Those edits are lost: only when the user agrees.")] bool force = false,
+        [Description("Overwrite files edited by hand, and delete those that are no longer needed. Those edits are lost: only when the user agrees.")] bool force = false,
         [Description("Write nothing, only report what differs from the ninjadog.json on disk. Not with config.")] bool check = false)
     {
         if (check && config is not null)
@@ -194,7 +195,7 @@ public static class NinjadogTools
     {
         var previous = File.Exists(configPath) ? File.ReadAllBytes(configPath) : null;
         var writes = newConfig is not null && !(previous is not null && IsSameJson(previous, newConfig));
-        var success = false;
+        var keep = false;
         try
         {
             if (writes)
@@ -204,12 +205,14 @@ public static class NinjadogTools
             }
 
             var report = NinjadogBuild.Run(configPath, new CrudTemplateManifest(), check, force);
-            success = report.Success;
+
+            // Files of the new config next to the old config would be worse than a build to run again.
+            keep = report.Success || report.IsIncomplete;
             return report;
         }
         finally
         {
-            if (writes && !success)
+            if (writes && !keep)
             {
                 if (previous is null)
                 {
@@ -250,6 +253,15 @@ public static class NinjadogTools
         if (report.OutputDirectory is not { } output)
         {
             return ["Nothing was written. Fix the diagnostics, then build again."];
+        }
+
+        if (report.IsIncomplete)
+        {
+            return
+            [
+                $"The build stopped halfway. {ConfigFileName} and the files in created, updated and deleted were written, the others were not.",
+                "Fix the cause given in diagnostics, then call ninjadog_build again, without config. Nothing else needs a repair.",
+            ];
         }
 
         if (report.DryRun)

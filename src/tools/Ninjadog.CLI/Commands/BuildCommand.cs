@@ -49,6 +49,12 @@ internal sealed class BuildCommand : Command<BuildCommandSettings>
             return;
         }
 
+        if (report.IsIncomplete)
+        {
+            MarkupLine($"[red]Build stopped halfway[/] in {report.OutputDirectory.EscapeMarkup()}: only the files above were written. Fix the cause and run it again.");
+            return;
+        }
+
         var summary = $"{report.Created.Count} created, {report.Updated.Count} updated, {report.Deleted.Count} deleted, {report.Unchanged} unchanged";
         var title = !report.DryRun
             ? "[green]Build completed[/]"

@@ -212,6 +212,21 @@ public sealed class NinjadogToolsTests : IDisposable
     }
 
     [Fact]
+    public void Build_StoppedHalfway_KeepsTheNewConfig()
+    {
+        NinjadogTools.Build(_project, Config()).IsError.ShouldBe(false);
+        var config = Config();
+        config["entities"]![new string('Z', 250)] = config["entities"]!["Item"]!.DeepClone();
+
+        var result = NinjadogTools.Build(_project, config);
+
+        result.IsError.ShouldBe(true);
+        Codes(result).ShouldBe(["INCOMPLETE"]);
+        Json(result)["nextSteps"]!.ToJsonString().ShouldContain("stopped halfway");
+        ReadConfig().ShouldContain("ZZZ");
+    }
+
+    [Fact]
     public void Build_SameConfig_KeepsTheFormattingOfTheFile()
     {
         Directory.CreateDirectory(_project);
