@@ -96,6 +96,16 @@ internal sealed partial class NinjadogBuild(string[] args) : IsotopeBuild(args)
                 }
             }
 
+            if (sample.EndsWith("everything.json", StringComparison.Ordinal))
+            {
+                File.Copy("src/tests/Samples/EverythingTests.cs", Path.Combine(output, "src/Everything.IntegrationTests/EverythingTests.cs"));
+                var rebuild = await Sh.Run("dotnet", [cli, "build", "--check"], ct, workingDirectory: output);
+                if (rebuild is not Ok)
+                {
+                    return rebuild;
+                }
+            }
+
             // The lock file holds the hash of every generated file.
             locks.Add(await File.ReadAllTextAsync(Path.Combine(output, "ninjadog.lock.json"), ct));
         }
