@@ -72,8 +72,8 @@ public sealed class ConfigTabTests(NinjadogUiFixture server, PlaywrightFixture p
             "[data-field='databaseProvider']", "el => el.value");
         defaultVal.ShouldBe("sqlite");
 
-        // Change to postgres
-        await Page.SelectOptionAsync("[data-field='databaseProvider']", "postgres");
+        // Change to PostgreSQL
+        await Page.SelectOptionAsync("[data-field='databaseProvider']", "postgresql");
 
         await SaveAndWaitAsync();
 
@@ -85,7 +85,7 @@ public sealed class ConfigTabTests(NinjadogUiFixture server, PlaywrightFixture p
             .GetProperty("database")
             .GetProperty("provider")
             .GetString()
-            .ShouldBe("postgres");
+            .ShouldBe("postgresql");
     }
 
     [Fact]

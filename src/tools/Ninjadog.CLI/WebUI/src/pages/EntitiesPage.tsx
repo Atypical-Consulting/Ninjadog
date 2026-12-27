@@ -4,8 +4,8 @@ import { useUiStore } from '../store/ui-store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-const PROPERTY_TYPES = ['string', 'int', 'long', 'decimal', 'double', 'float', 'bool', 'DateTime', 'DateOnly', 'TimeOnly', 'Guid'];
-const RELATIONSHIP_TYPES = ['hasMany', 'hasOne', 'belongsTo'];
+const PROPERTY_TYPES = ['string', 'int', 'long', 'decimal', 'double', 'float', 'bool', 'DateTime', 'DateTimeOffset', 'DateOnly', 'TimeOnly', 'Guid', 'byte[]'];
+const RELATIONSHIP_TYPES = ['OneToMany', 'OneToOne'];
 
 const PROP_COLUMN_HINTS: Record<string, string> = {
   isKey: 'Primary key for this entity',
@@ -173,7 +173,7 @@ export default function EntitiesPage() {
         else delete entity.properties[origPropName][key];
       } else if (key === 'maxLength' || key === 'minLength' || key === 'min' || key === 'max') {
         const v = (value as string).trim();
-        if (v !== '') entity.properties[origPropName][key] = parseInt(v, 10);
+        if (v !== '') entity.properties[origPropName][key] = Number(v);
         else delete entity.properties[origPropName][key];
       } else if (key === 'pattern') {
         const v = (value as string).trim();
@@ -239,7 +239,7 @@ export default function EntitiesPage() {
     pushUndo();
     mutate((s: any) => {
       s.entities[entityName].relationships = s.entities[entityName].relationships || {};
-      s.entities[entityName].relationships[relName.trim()] = { type: 'hasMany', targetEntity: '' };
+      s.entities[entityName].relationships[relName.trim()] = { relatedEntity: '', relationshipType: 'OneToMany' };
     });
   };
 
@@ -396,6 +396,7 @@ function EntityCard({
   onRemove, onClone, onPreset, onPropChange, onPropFocus, onRemoveProp, onAddProp,
   onRelChange, onRemoveRel, onAddRel, onBulkDelete, onBulkToggleRequired, onToggleCheck,
 }: EntityCardProps) {
+  const enumNames = Object.keys(useConfigStore((s) => s.state.enums) || {});
   const [propAddOpen, setPropAddOpen] = useState(false);
   const [propAddInput, setPropAddInput] = useState('');
   const [relAddOpen, setRelAddOpen] = useState(false);
@@ -538,7 +539,7 @@ function EntityCard({
                           value={props[p].type || 'string'}
                           onChange={(e) => onPropChange(p, 'type', e.target.value)}
                         >
-                          {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          {[...PROPERTY_TYPES, ...enumNames].map((t) => <option key={t} value={t}>{t}</option>)}
                         </select>
                       </td>
                       <td className="text-center">
@@ -596,18 +597,17 @@ function EntityCard({
           </div>
           {relNames.length > 0 ? (
             <table className="data-table">
-              <thead><tr><th>Name</th><th>Type</th><th>Target Entity</th><th>Foreign Key</th><th style={{ width: 36 }}></th></tr></thead>
+              <thead><tr><th>Name</th><th>Type</th><th title="It holds the foreign key: a property named after this entity and its key, such as orderId">Related Entity</th><th style={{ width: 36 }}></th></tr></thead>
               <tbody>
                 {relNames.map((r) => (
                   <tr key={r} data-entity={name} data-rel={r}>
                     <td><input className="field-input py-1 text-xs rel-field" data-key="name" defaultValue={r} onBlur={(e) => onRelChange(r, 'name', e.target.value)} /></td>
                     <td>
-                      <select className="field-select py-1 text-xs rel-field" data-key="type" value={rels[r].type || 'hasMany'} onChange={(e) => onRelChange(r, 'type', e.target.value)}>
+                      <select className="field-select py-1 text-xs rel-field" data-key="relationshipType" value={rels[r].relationshipType || 'OneToMany'} onChange={(e) => onRelChange(r, 'relationshipType', e.target.value)}>
                         {RELATIONSHIP_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </td>
-                    <td><input className="field-input py-1 text-xs rel-field" data-key="targetEntity" defaultValue={rels[r].targetEntity || ''} onBlur={(e) => onRelChange(r, 'targetEntity', e.target.value)} /></td>
-                    <td><input className="field-input py-1 text-xs rel-field" data-key="foreignKey" defaultValue={rels[r].foreignKey || ''} onBlur={(e) => onRelChange(r, 'foreignKey', e.target.value)} /></td>
+                    <td><input className="field-input py-1 text-xs rel-field" data-key="relatedEntity" defaultValue={rels[r].relatedEntity || ''} onBlur={(e) => onRelChange(r, 'relatedEntity', e.target.value)} /></td>
                     <td>
                       <button className="btn-sm btn-danger rel-remove" data-entity={name} onClick={() => onRemoveRel(r)} title="Remove relationship">
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>

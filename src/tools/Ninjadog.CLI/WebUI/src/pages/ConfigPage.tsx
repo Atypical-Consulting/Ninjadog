@@ -282,7 +282,7 @@ export default function ConfigPage() {
             </label>
             <select data-field="databaseProvider" className="field-select" value={database.provider || 'sqlite'} onChange={(e) => handleChange('databaseProvider', e.target.value)}>
               <option value="sqlite">SQLite</option>
-              <option value="postgres">PostgreSQL</option>
+              <option value="postgresql">PostgreSQL</option>
               <option value="sqlserver">SQL Server</option>
             </select>
             <FieldHint text="Determines SQL dialect, type mappings, and connection factory in generated code." />
