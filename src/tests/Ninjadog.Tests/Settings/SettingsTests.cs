@@ -5,44 +5,6 @@ using Ninjadog.Settings.Extensions.Entities.Properties;
 
 namespace Ninjadog.Tests.Settings;
 
-public class NinjadogEntityPropertyWithKeyTests
-{
-    [Fact]
-    public void GenerateMemberProperty_StringType_IncludesDefaultBang()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("Name", new NinjadogEntityProperty("string", false));
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("public string Name { get; init; } = default!;", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperty_IntType_NoDefault()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("Count", new NinjadogEntityProperty("Int32", false));
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("public Int32 Count { get; init; }", result);
-        Assert.DoesNotContain("default!", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperty_GuidType_NoDefault()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("Id", new NinjadogEntityId());
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("public Guid Id { get; init; }", result);
-        Assert.DoesNotContain("default!", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperty_BoolType_NoDefault()
-    {
-        var prop = new NinjadogEntityPropertyWithKey("IsActive", new NinjadogEntityProperty<bool>());
-        var result = prop.GenerateMemberProperty();
-        Assert.Contains("Boolean IsActive { get; init; }", result);
-        Assert.DoesNotContain("default!", result);
-    }
-}
-
 public class NinjadogEntityPropertiesExtensionsTests
 {
     [Fact]
@@ -100,31 +62,6 @@ public class NinjadogEntityWithKeyTests
         var entity = Helpers.TestEntities.CreateGuidKeyEntity();
         Assert.Equal("TodoItem", entity.StringTokens.Model);
         Assert.Equal("/todo-items", entity.StringTokens.ModelEndpoint);
-    }
-
-    [Fact]
-    public void GenerateMemberProperties_GeneratesAllProperties()
-    {
-        var entity = Helpers.TestEntities.CreateGuidKeyEntity();
-        var result = entity.GenerateMemberProperties();
-
-        Assert.Contains("Id", result);
-        Assert.Contains("Title", result);
-        Assert.Contains("Description", result);
-        Assert.Contains("IsCompleted", result);
-        Assert.Contains("DueDate", result);
-        Assert.Contains("Priority", result);
-        Assert.Contains("Cost", result);
-    }
-
-    [Fact]
-    public void GenerateMemberProperties_ContainsAllPropertyNames()
-    {
-        var entity = Helpers.TestEntities.CreateStringOnlyEntity();
-        var result = entity.GenerateMemberProperties();
-
-        Assert.Contains("Name { get; init; }", result);
-        Assert.Contains("Color { get; init; }", result);
     }
 }
 

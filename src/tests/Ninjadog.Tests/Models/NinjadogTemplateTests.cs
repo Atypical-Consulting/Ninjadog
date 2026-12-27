@@ -105,37 +105,3 @@ public class NinjadogTemplateTests
         }
     }
 }
-
-public class GetRouteConstraintTests
-{
-    [Theory]
-    [InlineData("Guid", "guid")]
-    [InlineData("Int32", "int")]
-    [InlineData("Int64", "long")]
-    [InlineData("int", "int")]
-    [InlineData("long", "long")]
-    public void GetRouteConstraint_ReturnsCorrectConstraint(string typeName, string expected)
-    {
-        Assert.Equal(expected, RouteConstraintTestTemplate.TestGetRouteConstraint(typeName));
-    }
-
-    [Theory]
-    [InlineData("Decimal")]
-    [InlineData("Boolean")]
-    [InlineData("string")]
-    [InlineData("UnknownType")]
-    public void GetRouteConstraint_OtherType_OnlyRequiresAValue(string typeName)
-    {
-        Assert.Equal("required", RouteConstraintTestTemplate.TestGetRouteConstraint(typeName));
-    }
-
-    private sealed class RouteConstraintTestTemplate : NinjadogTemplate
-    {
-        public override string Name => "RouteTest";
-
-        public static string TestGetRouteConstraint(string typeName)
-        {
-            return GetRouteConstraint(typeName);
-        }
-    }
-}

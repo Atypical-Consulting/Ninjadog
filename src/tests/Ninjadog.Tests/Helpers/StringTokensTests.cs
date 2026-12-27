@@ -31,12 +31,6 @@ public class StringTokensTests
     }
 
     [Fact]
-    public void VarExistingModel_ReturnsPrefixedPascal()
-    {
-        Assert.Equal("existingTodoItem", _tokens.VarExistingModel);
-    }
-
-    [Fact]
     public void Models_ReturnsPluralizedPascal()
     {
         Assert.Equal("TodoItems", _tokens.Models);
@@ -76,12 +70,6 @@ public class StringTokensTests
     public void ClassModelRepository_ReturnsPascalWithRepositorySuffix()
     {
         Assert.Equal("TodoItemRepository", _tokens.ClassModelRepository);
-    }
-
-    [Fact]
-    public void FieldModelRepository_ReturnsUnderscoreCamelPrefix()
-    {
-        Assert.Equal("_todoItemRepository", _tokens.FieldModelRepository);
     }
 
     [Fact]

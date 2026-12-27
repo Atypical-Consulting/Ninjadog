@@ -35,12 +35,6 @@ public sealed record StringTokens(string Pascal)
         => CSharpKeywords.Contains(Camel) ? $"@{Camel}" : Camel;
 
     /// <summary>
-    /// Gets the PascalCase name prefixed with 'existing', used for distinguishing between new and existing instances.
-    /// </summary>
-    public string VarExistingModel
-        => $"existing{Pascal}";
-
-    /// <summary>
     /// Gets the pluralized PascalCase name of the model, used for collections or groups of the entity.
     /// </summary>
     public string Models
@@ -113,12 +107,6 @@ public sealed record StringTokens(string Pascal)
         => $"{Pascal}Repository";
 
     /// <summary>
-    /// Gets the name of the private repository field in camel case prefixed with an underscore.
-    /// </summary>
-    public string FieldModelRepository
-        => $"_{Camel}Repository";
-
-    /// <summary>
     /// Gets the name of the repository variable in camel case.
     /// </summary>
     public string VarModelRepository
@@ -135,18 +123,6 @@ public sealed record StringTokens(string Pascal)
     /// </summary>
     public string ClassModelService
         => $"{Pascal}Service";
-
-    /// <summary>
-    /// Gets the name of the service property in Pascal case.
-    /// </summary>
-    public string PropertyModelService
-        => $"{Pascal}Service";
-
-    /// <summary>
-    /// Gets the name of the private service field in camel case prefixed with an underscore.
-    /// </summary>
-    public string FieldModelService
-        => $"_{Camel}Service";
 
     /// <summary>
     /// Gets the name of the service variable in camel case.

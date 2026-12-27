@@ -70,10 +70,4 @@ public record NinjadogContentFile
     /// </summary>
     public string Key
         => Category != null ? $"{Category}/{FileName}" : FileName;
-
-    /// <summary>
-    /// Gets the length of the content.
-    /// </summary>
-    public int Length
-        => Content.Length;
 }

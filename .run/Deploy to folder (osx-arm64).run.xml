@@ -1,6 +1,0 @@
-<component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Deploy to folder (osx-arm64)" type="DotNetFolderPublish" factoryName="Publish to folder">
-    <riderPublish configuration="Release" delete_existing_files="true" include_native_libs_for_self_extract="true" platform="Any CPU" produce_single_file="true" ready_to_run="true" runtime="osx-arm64" self_contained="true" target_folder="$USER_HOME$/NinjadogBin" target_framework="net8.0" uuid_high="7235898605617433364" uuid_low="-8513244534973069458" />
-    <method v="2" />
-  </configuration>
-</component>
