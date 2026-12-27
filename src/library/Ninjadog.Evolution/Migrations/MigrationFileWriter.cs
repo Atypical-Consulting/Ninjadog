@@ -34,9 +34,8 @@ public static class MigrationFileWriter
         Directory.CreateDirectory(migrationsDir);
 
         var nextNumber = GetNextMigrationNumber(migrationsDir);
-        var timestamp = DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var safeName = SanitizeName(migrationName ?? "evolution");
-        var fileName = $"{nextNumber:D3}_{timestamp}_{safeName}.sql";
+        var fileName = $"{nextNumber:D3}_{safeName}.sql";
         var filePath = Path.Combine(migrationsDir, fileName);
 
         var content = BuildMigrationContent(operations);
@@ -80,10 +79,8 @@ public static class MigrationFileWriter
 
     private static string BuildMigrationContent(IReadOnlyList<MigrationOperation> operations)
     {
-        var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         var sb = new StringBuilder()
             .AppendLine("-- Ninjadog Schema Evolution Migration")
-            .AppendLine(CultureInfo.InvariantCulture, $"-- Generated at {timestamp} UTC")
             .AppendLine();
 
         for (var i = 0; i < operations.Count; i++)

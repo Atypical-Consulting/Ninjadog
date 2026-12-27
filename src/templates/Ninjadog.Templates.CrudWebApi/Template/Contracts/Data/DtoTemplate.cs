@@ -5,8 +5,17 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Contracts.Data;
 /// </summary>
 public sealed class DtoTemplate : NinjadogTemplate
 {
+    private bool _hasAuth;
+
     /// <inheritdoc />
     public override string Name => "DataTransferObject";
+
+    /// <inheritdoc />
+    public override IEnumerable<NinjadogContentFile> GenerateMany(NinjadogSettings ninjadogSettings)
+    {
+        _hasAuth = ninjadogSettings.Config.Auth is not null;
+        return base.GenerateMany(ninjadogSettings);
+    }
 
     /// <inheritdoc />
     public override NinjadogContentFile GenerateOneByEntity(
@@ -16,6 +25,8 @@ public sealed class DtoTemplate : NinjadogTemplate
         var ns = $"{rootNamespace}.Contracts.Data";
         var fileName = $"{st.ClassModelDto}.cs";
 
+        var owner = entity.GetAccess(_hasAuth).HasOwner ? "\n\n    public string? CreatedBy { get; set; }" : string.Empty;
+
         var content =
             $$"""
 
@@ -23,7 +34,7 @@ public sealed class DtoTemplate : NinjadogTemplate
 
               public partial class {{st.ClassModelDto}}
               {
-              {{EntityCode.GenerateModelProperties(entity)}}
+              {{EntityCode.GenerateModelProperties(entity)}}{{owner}}
               }
               """;
 

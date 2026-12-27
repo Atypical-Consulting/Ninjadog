@@ -55,6 +55,9 @@ function cleanEntities(entities: Record<string, any>): Record<string, any> {
     if (entity.relationships && Object.keys(entity.relationships).length > 0) {
       e.relationships = entity.relationships;
     }
+    if (entity.access) {
+      e.access = entity.access;
+    }
     if (entity.seedData && entity.seedData.length > 0) {
       e.seedData = entity.seedData;
     }

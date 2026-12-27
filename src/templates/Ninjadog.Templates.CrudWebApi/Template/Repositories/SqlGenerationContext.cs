@@ -8,7 +8,8 @@ namespace Ninjadog.Templates.CrudWebAPI.Template.Repositories;
 internal readonly record struct SqlGenerationContext(
     bool SoftDelete,
     bool Auditing,
-    string Provider)
+    string Provider,
+    bool HasAuth = false)
 {
     internal string Quote(string name)
     {

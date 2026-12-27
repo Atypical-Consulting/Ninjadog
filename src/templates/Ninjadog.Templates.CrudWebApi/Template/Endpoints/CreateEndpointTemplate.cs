@@ -24,6 +24,8 @@ public sealed class CreateEndpointTemplate
             ? ($"Endpoint<{st.ClassCreateModelRequest}, {st.ClassModelResponse}>", $"{st.ClassCreateModelRequest} req, CancellationToken ct", "req")
             : ($"EndpointWithoutRequest<{st.ClassModelResponse}>", "CancellationToken ct", $"new {st.ClassCreateModelRequest}()");
 
+        var (services, checks) = GenerateParentChecks(entity);
+
         var content =
             $$"""
 
@@ -35,17 +37,17 @@ public sealed class CreateEndpointTemplate
 
               {{WriteFileScopedNamespace(ns)}}
 
-              public partial class {{st.ClassCreateModelEndpoint}}({{st.InterfaceModelService}} {{st.VarModelService}})
+              public partial class {{st.ClassCreateModelEndpoint}}({{st.InterfaceModelService}} {{st.VarModelService}}{{services}})
                   : {{baseClass}}
               {
                   public override void Configure()
                   {
-                      Post("{{st.ModelEndpoint}}");{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
+                      Post("{{st.ModelEndpoint}}");{{GenerateAccessCall(entity.GetAccess(HasAuth).Write)}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync({{parameters}})
                   {
-                      var {{st.VarModel}} = {{request}}.{{st.MethodToModel}}();
+              {{checks}}        var {{st.VarModel}} = {{request}}.{{st.MethodToModel}}();
 
                       await {{st.VarModelService}}.CreateAsync({{st.VarModel}});
 

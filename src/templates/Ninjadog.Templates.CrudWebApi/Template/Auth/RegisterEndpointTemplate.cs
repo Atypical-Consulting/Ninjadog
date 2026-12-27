@@ -37,7 +37,8 @@ public class RegisterEndpointTemplate : AuthTemplateBase
                   public override void Configure()
                   {
                       Post("/api/auth/register");
-                      AllowAnonymous();{{GenerateVersionCall(apiVersion)}}
+                      AllowAnonymous();
+                      Options(b => b.RequireRateLimiting("auth"));{{GenerateVersionCall(apiVersion)}}
                   }
 
                   public override async Task HandleAsync(RegisterRequest req, CancellationToken ct)

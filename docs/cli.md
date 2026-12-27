@@ -130,7 +130,7 @@ ninjadog evolve --name add_order_total
 | `-n`, `--name <NAME>` | Name of the migration |
 | `--dry-run` | Print the changes. Write nothing |
 
-The first run saves the current configuration as the baseline in `.ninjadog/state.json`: run it **before** your first change. Each later run compares with the saved state and writes a file such as `.ninjadog/migrations/001_20260101_add_order_total.sql`.
+The first `ninjadog build` saves the configuration in `.ninjadog/state.json`. After a change of the tables, `build` warns with `MIGRATION` until you run `evolve`, which compares with the saved state and writes a file such as `.ninjadog/migrations/001_add_order_total.sql`. Commit the `.ninjadog` directory.
 
 `evolve` does not run the SQL. **Read it first.** An operation marked as a warning can lose data (`DROP COLUMN`, `DROP TABLE`), can fail on the rows you have (an optional property that becomes required), or is only a comment that says what you must do by hand. SQLite cannot change a column or a foreign key, so the table must be created again.
 

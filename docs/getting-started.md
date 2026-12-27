@@ -93,9 +93,16 @@ dotnet run --project src/Bookshop.CrudWebAPI
 The API listens on `http://localhost:5084`, and Swagger UI is at `/swagger`. From another terminal:
 
 ```bash
-curl -X POST http://localhost:5084/authors -H "Content-Type: application/json" -d '{"name":"Ursula K. Le Guin"}'
-curl http://localhost:5084/authors
+curl http://localhost:5084/authors   # 401: nothing is public unless you say so
+
+curl -X POST http://localhost:5084/api/auth/register -H "Content-Type: application/json" -d '{"email":"ada@example.com","password":"correct-horse","confirmPassword":"correct-horse"}'
+TOKEN=$(curl -s -X POST http://localhost:5084/api/auth/login -H "Content-Type: application/json" -d '{"email":"ada@example.com","password":"correct-horse"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+
+curl -X POST http://localhost:5084/authors -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Ursula K. Le Guin"}'
+curl http://localhost:5084/authors -H "Authorization: Bearer $TOKEN"
 ```
+
+Each user sees only the rows that they created. To share or publish an entity, set its [`access`](/Ninjadog/configuration#access).
 
 The routes, status codes and list parameters are in [The Generated API](/Ninjadog/generated-api).
 
@@ -114,11 +121,11 @@ dotnet test
 Do not edit the generated files: the next build would stop with a conflict. Put your code in [separate files](/Ninjadog/generated-api#add-your-own-code).
 
 {: .warning }
-> `build` does not migrate a database that exists. During development, delete the `.db` file. For a database that you keep, use [`ninjadog evolve`](/Ninjadog/cli#evolve), and run it once before the first change.
+> `build` does not migrate a database that exists. During development, delete the `.db` file. For a database that you keep, run [`ninjadog evolve`](/Ninjadog/cli#evolve), which writes the SQL. `build` warns you when it is needed.
 
 ## Commit it
 
-Commit `ninjadog.json`, `ninjadog.lock.json` and the generated code. In CI, check that they match:
+Commit `ninjadog.json`, `ninjadog.lock.json`, `.ninjadog/` and the generated code. In CI, check that they match:
 
 ```bash
 ninjadog build --check

@@ -34,6 +34,7 @@ Two warnings are about the files on disk, not about `ninjadog.json`:
 | Code | Meaning |
 |---|---|
 | `SOLUTION` | Your solution does not list the generated projects. The message has the commands to run |
+| `MIGRATION` | The tables changed since the last [`evolve`](/Ninjadog/cli#evolve). The message names the changes |
 | `LEFTOVER` | Ninjadog kept files that it no longer needs, because they are yours or were edited |
 
 ## Rules
@@ -55,6 +56,9 @@ Two warnings are about the files on disk, not about `ninjadog.json`:
 | `NINJ015` | Error | A name would hide a type that the generated code needs |
 | `NINJ016` | Warning or error | A relationship generates nothing because the foreign key is missing or the kind is not supported (warning), or the foreign key has the wrong type or belongs to two parents (error) |
 | `NINJ017` | Error | Relationships form a cycle, on PostgreSQL or SQL Server |
+| `NINJ018` | Error | `access.write` is wider than `access.read` |
+| `NINJ019` | Error | A property ends with `Password` or `PasswordHash`. It would be stored as it is and sent back. The generated API has accounts already |
+| `NINJ020` | Warning | An entity that only the owner reads has seed data. Seed rows have no owner, so only an admin sees them |
 
 ## JSON output
 

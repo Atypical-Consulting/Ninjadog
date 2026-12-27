@@ -36,13 +36,13 @@ public class HttpFileTemplate : NinjadogTemplate
         return $$"""
                  # Get all {{st.ModelsHumanized}}
                  GET {{url}}
-                 Accept: application/json
+                 Accept: application/json{{authorization}}
 
                  ###
 
                  # Get {{st.ModelHumanized}} by id
                  GET {{url}}/{{id}}
-                 Accept: application/json
+                 Accept: application/json{{authorization}}
 
                  ###
 

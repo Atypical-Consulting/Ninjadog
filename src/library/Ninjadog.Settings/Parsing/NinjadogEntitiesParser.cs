@@ -34,7 +34,7 @@ internal static class NinjadogEntitiesParser
             var relationships = ParseRelationships(entityProp.Value);
             var seedData = ParseSeedData(entityProp.Value, basePath);
 
-            entities.Add(entityName, new NinjadogEntity(properties, relationships, seedData));
+            entities.Add(entityName, new NinjadogEntity(properties, relationships, seedData, ParseAccess(entityProp.Value)));
         }
 
         return entities;
@@ -71,6 +71,15 @@ internal static class NinjadogEntitiesParser
             ? null
             : JsonSerializer.Deserialize<NinjadogEntityRelationships>(
                 relsElement.GetRawText(), _deserializeOptions);
+    }
+
+    private static NinjadogEntityAccess? ParseAccess(JsonElement entityElement)
+    {
+        return !entityElement.TryGetOptionalObject("access", out var access)
+            ? null
+            : new NinjadogEntityAccess(
+                access.GetOptionalString("read") ?? NinjadogEntityAccess.Owner,
+                access.GetOptionalString("write") ?? NinjadogEntityAccess.Owner);
     }
 
     private static List<Dictionary<string, object>>? ParseSeedData(JsonElement entityElement, string? basePath)

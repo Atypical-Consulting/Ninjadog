@@ -6,6 +6,16 @@ namespace Ninjadog.Templates.CrudWebAPI.Template;
 internal static class EntityCode
 {
     /// <summary>
+    /// Who can use the endpoints of the entity. Without accounts, everything is public.
+    /// </summary>
+    internal static NinjadogEntityAccess GetAccess(this NinjadogEntity entity, bool hasAuth)
+    {
+        return hasAuth
+            ? entity.Access ?? new NinjadogEntityAccess()
+            : new NinjadogEntityAccess(NinjadogEntityAccess.Public, NinjadogEntityAccess.Public);
+    }
+
+    /// <summary>
     /// A property that is neither the key nor required may be absent: null in C#, in JSON and in the database.
     /// </summary>
     internal static bool IsNullable(this NinjadogEntityPropertyWithKey property)

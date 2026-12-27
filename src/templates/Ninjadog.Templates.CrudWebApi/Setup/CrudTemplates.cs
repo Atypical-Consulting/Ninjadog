@@ -115,6 +115,7 @@ public class CrudTemplates : NinjadogTemplates
             "Auth",
             new AuthExtensionsTemplate(),
             new TokenServiceInterfaceTemplate(),
+            new CurrentUserTemplate(),
             new TokenServiceTemplate(),
             new UserEntityTemplate(),
             new UserRepositoryInterfaceTemplate(),

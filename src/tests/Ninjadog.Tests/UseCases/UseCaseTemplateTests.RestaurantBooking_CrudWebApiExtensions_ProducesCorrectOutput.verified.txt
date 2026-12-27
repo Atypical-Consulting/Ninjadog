@@ -26,7 +26,7 @@ public static class NinjadogExtensions
         services.AddFastEndpoints();
         services.SwaggerDocument(o =>
         {
-            o.EnableJWTBearerAuth = false;
+            o.EnableJWTBearerAuth = true;
             o.DocumentSettings = s =>
             {
                 s.DocumentName = "v1";
@@ -42,6 +42,11 @@ public static class NinjadogExtensions
         services.AddSingleton<IDbConnectionFactory>(_ => new SqliteConnectionFactory(connectionString));
         services.AddSingleton<DatabaseInitializer>();
         services.AddSingleton<DatabaseSeeder>();
+        services.AddSingleton<Auth.ITokenService, Auth.TokenService>();
+        services.AddScoped<Auth.IUserRepository, Auth.UserRepository>();
+        services.AddSingleton<Auth.UserInitializer>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<Auth.CurrentUser>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerService, CustomerService>();
         services.AddScoped<IBookingRepository, BookingRepository>();

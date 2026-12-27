@@ -89,9 +89,16 @@ dotnet run --project src/Bookshop.CrudWebAPI
 From another terminal:
 
 ```bash
-curl -X POST http://localhost:5084/authors -H "Content-Type: application/json" -d '{"name":"Ursula K. Le Guin"}'
-curl http://localhost:5084/authors
+curl http://localhost:5084/authors   # 401: nothing is public unless you say so
+
+curl -X POST http://localhost:5084/api/auth/register -H "Content-Type: application/json" -d '{"email":"ada@example.com","password":"correct-horse","confirmPassword":"correct-horse"}'
+TOKEN=$(curl -s -X POST http://localhost:5084/api/auth/login -H "Content-Type: application/json" -d '{"email":"ada@example.com","password":"correct-horse"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+
+curl -X POST http://localhost:5084/authors -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Ursula K. Le Guin"}'
+curl http://localhost:5084/authors -H "Authorization: Bearer $TOKEN"
 ```
+
+Each user sees only the rows that they created. One line per entity changes that: `"access": { "read": "public", "write": "admin" }`.
 
 Swagger UI is at <http://localhost:5084/swagger>. The data is in a SQLite file.
 
@@ -143,11 +150,12 @@ In CI, `ninjadog build --check` writes nothing and exits with 3 when the committ
 The quick start above gives two projects and a solution:
 
 - **A Web API** with, for each entity, `POST`, `GET` one, `GET` list, `PUT` and `DELETE`. Lists have paging, sorting and filters. A `OneToMany` relationship adds a nested route such as `/authors/{id}/books`.
+- **Accounts and access**: register, login, JWT tokens. Each entity is private to the user who creates its rows, unless its `access` says `public`, `users` or `admin`.
 - **The layers behind it**: requests and responses, validators, services, repositories, SQL to create the tables.
 - **Integration tests** that call the real API over HTTP, each on its own database.
 - **The rest**: Swagger UI, health checks, `Dockerfile`, `docker-compose.yml`, `.http` file.
 
-Options in `ninjadog.json` add JWT authentication, rate limiting, API versioning, CORS, soft delete, audit columns, enums, seed data and Native AOT. The database is SQLite, PostgreSQL or SQL Server.
+Options in `ninjadog.json` add rate limiting, API versioning, CORS, soft delete, audit columns, enums, seed data and Native AOT. The database is SQLite, PostgreSQL or SQL Server.
 
 The full HTTP contract is in [The Generated API](https://github.com/Atypical-Consulting/Ninjadog/blob/dev/docs/generated-api.md).
 
@@ -158,8 +166,9 @@ The full HTTP contract is in [The Generated API](https://github.com/Atypical-Con
 - There is one template: a CRUD Web API with FastEndpoints and Dapper. If your API is mostly business rules, Ninjadog gives you little.
 - Generated apps target .NET 10. The tool needs .NET 11.
 - Relationships are `OneToMany` and `OneToOne`, through a foreign key that you declare. `ManyToMany` generates nothing: declare the join entity yourself.
-- With JWT, reads stay public and any logged-in user can write. There is no per-role access.
-- `ninjadog build` does not migrate a database that exists. `ninjadog evolve` writes the SQL, and you run it.
+- Access has four levels: `public`, `users`, `owner`, `admin`. There are no teams, no shared rows and no other roles in the generated endpoints.
+- Accounts have no password reset, no email verification and no refresh token. For these, use an identity provider.
+- `ninjadog build` does not migrate a database that exists. It warns you, `ninjadog evolve` writes the SQL, and you run it.
 - `ninjadog ui`, the web editor for `ninjadog.json`, is frozen: it still works, but it gets no new features.
 
 ## Commands

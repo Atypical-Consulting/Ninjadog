@@ -56,6 +56,7 @@ internal sealed class McpCommand : AsyncCommand
                 McpServerTool.Create(NinjadogTools.Validate, toolOptions),
                 McpServerTool.Create(NinjadogTools.Preview, toolOptions),
                 McpServerTool.Create(NinjadogTools.Build, toolOptions),
+                McpServerTool.Create(NinjadogTools.Evolve, toolOptions),
             ],
         };
         options.Filters.Request.CallToolFilters.Add(ReportExceptions);

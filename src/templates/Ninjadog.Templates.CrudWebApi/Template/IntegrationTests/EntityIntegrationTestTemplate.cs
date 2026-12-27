@@ -8,6 +8,7 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
 {
     private List<NinjadogEntityWithKey> _entities = [];
     private NinjadogVersioningConfiguration? _versioning;
+    private bool _hasAuth;
 
     /// <inheritdoc />
     public override string Name => "EntityIntegrationTest";
@@ -17,6 +18,7 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
     {
         _entities = ninjadogSettings.Entities.FromKeys();
         _versioning = ninjadogSettings.Config.Versioning;
+        _hasAuth = ninjadogSettings.Config.Auth is not null;
         return base.GenerateMany(ninjadogSettings);
     }
 
@@ -121,7 +123,7 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
                       Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                   }
 
-                  private async Task<{{st.ClassCreateModelRequest}}> NewCreateRequestAsync()
+              {{GenerateAccessTests(entity, fact)}}    private async Task<{{st.ClassCreateModelRequest}}> NewCreateRequestAsync()
                   {
               {{string.Concat(parents.Select(x => x.Code))}}        {{(parents.Count == 0 ? "await Task.CompletedTask;\n        " : string.Empty)}}return {{create ?? $"await Task.FromException<{st.ClassCreateModelRequest}>(new NotImplementedException())"}};
                   }
@@ -159,6 +161,76 @@ public sealed class EntityIntegrationTestTemplate : NinjadogTemplate
                              {{string.Join(",\n            ", assignments)}}
                          }
                  """;
+    }
+
+    private string GenerateAccessTests(NinjadogEntityWithKey entity, string fact)
+    {
+        var st = entity.StringTokens;
+        var access = entity.GetAccess(_hasAuth);
+        var key = entity.Properties.GetEntityKey();
+        var tests = string.Empty;
+
+        if (access.Read != NinjadogEntityAccess.Public)
+        {
+            tests += $$"""
+                           [Fact]
+                           public async Task GetAll{{st.Models}}_WithoutToken_ReturnsUnauthorized()
+                           {
+                               Client.DefaultRequestHeaders.Authorization = null;
+
+                               Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync(BaseUrl)).StatusCode);
+                           }
+
+
+                       """;
+        }
+
+        if (access.Write != NinjadogEntityAccess.Public)
+        {
+            tests += $$"""
+                           [Fact]
+                           public async Task Delete{{st.Model}}_WithoutToken_ReturnsUnauthorized()
+                           {
+                               Client.DefaultRequestHeaders.Authorization = null;
+
+                               var response = await Client.DeleteAsync(UrlOf(BaseUrl, {{GenerateUnknownKey(key)}}));
+
+                               Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+                           }
+
+
+                       """;
+        }
+
+        if (access.HasOwner)
+        {
+            var read = access.Read == NinjadogEntityAccess.Owner
+                ? $"""
+
+                          Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync(url)).StatusCode);
+                          Assert.Empty((await Client.GetFromJsonAsync<{st.ClassGetAllModelsResponse}>(BaseUrl))!.{st.Models});
+                  """
+                : string.Empty;
+            var write = access.Write == NinjadogEntityAccess.Admin
+                ? string.Empty
+                : "\n        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync(url)).StatusCode);";
+
+            tests += $$"""
+                           {{fact}}
+                           public async Task {{st.Model}}_OfAnotherUser_IsNotFound()
+                           {
+                               var created = await CreateAsync<{{st.ClassModelResponse}}>(BaseUrl, await NewCreateRequestAsync());
+                               var url = UrlOf(BaseUrl, created.{{key.PascalKey}});
+
+                               SignIn("someone-else");
+                       {{read}}{{write}}
+                           }
+
+
+                       """;
+        }
+
+        return tests;
     }
 
     private string GenerateUpdateRequest(NinjadogEntityWithKey entity)

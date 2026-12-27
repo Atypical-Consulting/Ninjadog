@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Xunit;
 
 namespace Everything.Api.IntegrationTests;
@@ -104,6 +105,93 @@ public class EverythingTests : IntegrationTestBase
 
         Client.DefaultRequestHeaders.Authorization = new("Bearer", login.GetProperty("token").GetString());
         await PostAsync("/v1/authors", new { name = "Ada" }, HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_user_only_reaches_their_own_rows()
+    {
+        SignIn("ada");
+        const string books = "/v1/authors/10/books";
+        var bookId = (await GetAsync(books)).GetProperty("books")[0].GetProperty("bookId").GetGuid();
+        var review = (await PostAsync("/v1/reviews", new { bookId, stars = 5 }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await PostAsync("/v1/replies", new { reviewId = review, text = "mine" }, HttpStatusCode.Created);
+        var url = $"/v1/reviews/{review}";
+
+        SignIn("eve");
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"{url}/replies")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.PutAsJsonAsync(url, new { bookId, stars = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync(url)).StatusCode);
+        foreach (var list in new[] { "/v1/reviews", $"/v1/reviews?bookId={bookId}&sortBy=stars", $"/v1/books/{bookId}/reviews", "/v1/replies" })
+        {
+            Assert.Equal(0, (await GetAsync(list)).GetProperty("totalCount").GetInt32());
+        }
+
+        // Not even by pointing to it, or by naming the owner.
+        await PostAsync("/v1/replies", new { reviewId = review, text = "spam", createdBy = "ada" }, HttpStatusCode.Conflict);
+        await PostAsync("/v1/reviews", new { bookId, stars = 1, createdBy = "ada" }, HttpStatusCode.Created);
+
+        SignIn("ada");
+        Assert.Equal(1, (await GetAsync("/v1/reviews")).GetProperty("totalCount").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await Client.PutAsJsonAsync(url, new { bookId, stars = 4 })).StatusCode);
+        Assert.Equal(1, (await GetAsync($"{url}/replies")).GetProperty("totalCount").GetInt32());
+
+        SignIn("root", "Admin");
+        Assert.Equal(2, (await GetAsync("/v1/reviews")).GetProperty("totalCount").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await Client.PutAsJsonAsync(url, new { bookId, stars = 3 })).StatusCode);
+
+        // The admin did not become the owner.
+        SignIn("ada");
+        Assert.Equal(3, (await GetAsync(url)).GetProperty("stars").GetInt32());
+    }
+
+    [Fact]
+    public async Task Access_levels_open_what_they_say()
+    {
+        var bookUrl = $"/v1/books/{(await GetAsync("/v1/books")).GetProperty("books")[0].GetProperty("bookId").GetGuid()}";
+
+        SignIn("ada");
+        await PostAsync("/v1/countries", new { code = "NL", name = "Netherlands" }, HttpStatusCode.Forbidden);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client.DeleteAsync("/v1/countries/FR")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client.PutAsJsonAsync("/v1/authors/10", new { name = "Shared" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.PutAsJsonAsync(bookUrl, new { title = "Not mine", authorId = 10 })).StatusCode);
+
+        Client.DefaultRequestHeaders.Authorization = null;
+        foreach (var url in new[] { "/v1/countries", "/v1/authors/10/books", bookUrl })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync(url)).StatusCode);
+        }
+
+        foreach (var url in new[] { "/v1/things", "/v1/reviews", $"{bookUrl}/reviews" })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync(url)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task The_settings_create_the_first_admin()
+    {
+        var admin = new { email = "root@example.com", password = "from-the-settings" };
+        using var factory = new CustomWebApplicationFactory();
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Admin:Email", admin.email).UseSetting("Admin:Password", admin.password));
+        using var client = app.CreateClient();
+
+        var login = await (await client.PostAsJsonAsync("/v1/api/auth/login", admin)).Content.ReadFromJsonAsync<JsonElement>();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", login.GetProperty("token").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/v1/countries/FR")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Guessing_passwords_is_slowed_down()
+    {
+        var guess = new { email = "ada@example.com", password = "wrong-password" };
+        for (var i = 0; i < 10; i++)
+        {
+            await PostAsync("/v1/api/auth/login", guess, HttpStatusCode.Unauthorized);
+        }
+
+        await PostAsync("/v1/api/auth/login", guess, HttpStatusCode.TooManyRequests);
     }
 
     private async Task<JsonElement> GetAsync(string url)

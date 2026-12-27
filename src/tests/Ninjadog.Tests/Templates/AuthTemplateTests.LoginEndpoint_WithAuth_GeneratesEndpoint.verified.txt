@@ -15,6 +15,7 @@ public class LoginEndpoint(IUserRepository userRepository, ITokenService tokenSe
     {
         Post("/api/auth/login");
         AllowAnonymous();
+        Options(b => b.RequireRateLimiting("auth"));
     }
 
     public override async Task HandleAsync(LoginRequest req, CancellationToken ct)

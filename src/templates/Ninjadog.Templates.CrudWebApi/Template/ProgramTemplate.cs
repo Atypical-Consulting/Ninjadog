@@ -16,6 +16,7 @@ public class ProgramTemplate : NinjadogTemplate
         var aot = ninjadogSettings.Config.Aot;
         var auth = ninjadogSettings.Config.Auth;
         var rateLimit = ninjadogSettings.Config.RateLimit;
+        var limits = rateLimit is not null || auth is not null;
         var hasSeedData = ninjadogSettings.Entities.FromKeys().Any(e => e.SeedData is { Count: > 0 });
         const string fileName = "Program.cs";
 
@@ -41,7 +42,7 @@ public class ProgramTemplate : NinjadogTemplate
               using {{rootNamespace}};
               using {{rootNamespace}}.Database;
               using {{rootNamespace}}.Middleware;
-              {{(rateLimit is null ? string.Empty : "using System.Threading.RateLimiting;\n")}}{{GenerateAuthUsing(auth, rootNamespace)}}using Serilog;
+              {{(limits ? "using System.Threading.RateLimiting;\n" : string.Empty)}}{{GenerateAuthUsing(auth, rootNamespace)}}using Serilog;
 
               {{(cors is null ? string.Empty : "const string myAllowSpecificOrigins = \"_myAllowSpecificOrigins\";\n\n")}}var builder = {{builderCall}};
               var services = builder.Services;
@@ -49,14 +50,14 @@ public class ProgramTemplate : NinjadogTemplate
 
               builder.Host.UseSerilog((context, loggerConfig) =>
                   {{loggerConfiguration}}
-              {{GenerateCorsServiceRegistration(cors)}}{{GenerateAuthServiceRegistration(auth)}}{{GenerateRateLimitServiceRegistration(rateLimit)}}
+              {{GenerateCorsServiceRegistration(cors)}}{{GenerateAuthServiceRegistration(auth)}}{{GenerateRateLimitServiceRegistration(rateLimit, auth is not null)}}
               services.AddNinjadog(config);
 
               var app = builder.Build();
 
               app.UseMiddleware<RequestCorrelationMiddleware>();
               app.UseSerilogRequestLogging();
-              {{(cors is null ? string.Empty : "app.UseCors(myAllowSpecificOrigins);\n")}}{{(rateLimit is null ? string.Empty : "app.UseRateLimiter();\n")}}{{(auth is null ? string.Empty : "app.UseAuthentication();\napp.UseAuthorization();\n")}}app.UseNinjadog();
+              {{(cors is null ? string.Empty : "app.UseCors(myAllowSpecificOrigins);\n")}}{{(limits ? "app.UseRateLimiter();\n" : string.Empty)}}{{(auth is null ? string.Empty : "app.UseAuthentication();\napp.UseAuthorization();\n")}}app.UseNinjadog();
 
               await app.Services.GetRequiredService<DatabaseInitializer>().InitializeAsync();
               {{(auth is null ? string.Empty : "await app.Services.GetRequiredService<UserInitializer>().InitializeAsync();\n")}}{{(hasSeedData ? "await app.Services.GetRequiredService<DatabaseSeeder>().SeedAsync();\n" : string.Empty)}}
@@ -108,15 +109,17 @@ public class ProgramTemplate : NinjadogTemplate
             : "\nservices.AddJwtAuthentication(config, builder.Environment);\nservices.AddAuthorization();\n";
     }
 
-    private static string GenerateRateLimitServiceRegistration(NinjadogRateLimitConfiguration? rateLimit)
+    private static string GenerateRateLimitServiceRegistration(NinjadogRateLimitConfiguration? rateLimit, bool hasAuth)
     {
-        return rateLimit is null
+        if (rateLimit is null && !hasAuth)
+        {
+            return string.Empty;
+        }
+
+        var global = rateLimit is null
             ? string.Empty
             : $$"""
 
-                services.AddRateLimiter(options =>
-                {
-                    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
                     // Every client address has its own limit
                     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
@@ -128,8 +131,27 @@ public class ProgramTemplate : NinjadogTemplate
                                 Window = TimeSpan.FromSeconds({{rateLimit.WindowSeconds}}),
                                 SegmentsPerWindow = {{rateLimit.SegmentsPerWindow}}
                             }));
-                });
-
                 """;
+
+        var auth = !hasAuth
+            ? string.Empty
+            : """
+
+
+                    // Against guessed passwords: 10 attempts per minute and client address
+                    options.AddPolicy("auth", context =>
+                        RateLimitPartition.GetFixedWindowLimiter(
+                            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+                """;
+
+        return $$"""
+
+                 services.AddRateLimiter(options =>
+                 {
+                     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;{{global}}{{auth}}
+                 });
+
+                 """;
     }
 }

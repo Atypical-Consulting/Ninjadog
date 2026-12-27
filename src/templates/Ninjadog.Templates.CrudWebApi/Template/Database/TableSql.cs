@@ -21,11 +21,20 @@ internal static class TableSql
 
         var lines = entity.Properties.FromKeys()
             .Select(p => Column(p, parents.Any(x => x.ForeignKey.Key == p.Key), provider))
+            .Concat(entity.GetAccess(config.Auth is not null).HasOwner ? [OwnerColumn(provider)] : [])
             .Concat(FeatureColumns(config).Select(c => $"{DatabaseProviderHelper.Quote(c.Name, provider)} {c.Definition}"))
             .Concat(parents.Select(x =>
                 $"FOREIGN KEY ({DatabaseProviderHelper.Quote(x.ForeignKey.PascalKey, provider)}) {References(x.Parent, provider)}"));
 
         return $"{DatabaseProviderHelper.GetCreateTable(entity.StringTokens.Models, provider)} (\n    {string.Join(",\n    ", lines)}\n)";
+    }
+
+    /// <summary>
+    /// Gets the column with the id of the user who created the row. Rows from before it, and seed rows, have none.
+    /// </summary>
+    internal static string OwnerColumn(string provider)
+    {
+        return $"{DatabaseProviderHelper.Quote("CreatedBy", provider)} {DatabaseProviderHelper.MapToDbType("string", provider, indexed: true)}";
     }
 
     /// <summary>

@@ -9,12 +9,14 @@ namespace Ninjadog.Settings.Extensions.Entities;
 /// <param name="Properties">The properties of the entity.</param>
 /// <param name="Relationships">The relationships between this entity and other entities.</param>
 /// <param name="SeedData">The seed data rows to insert when initializing the database.</param>
+/// <param name="Access">Who can use the endpoints.</param>
 public sealed record NinjadogEntityWithKey(
     string Key,
     NinjadogEntityProperties Properties,
     NinjadogEntityRelationships? Relationships,
-    List<Dictionary<string, object>>? SeedData = null)
-    : NinjadogEntity(Properties, Relationships, SeedData)
+    List<Dictionary<string, object>>? SeedData = null,
+    NinjadogEntityAccess? Access = null)
+    : NinjadogEntity(Properties, Relationships, SeedData, Access)
 {
     /// <summary>
     /// Gets the string tokens generated from the entity key.

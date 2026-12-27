@@ -139,6 +139,18 @@ public class MigrationSqlGeneratorTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void Generate_AccessChanged_MovesTheOwnerColumn(string provider)
+    {
+        var name = DatabaseProviderHelper.Quote("CreatedBy", provider);
+        var mine = Settings(provider, Item);
+        var shared = Settings(provider, Item.Replace("\"properties\"", "\"access\": { \"read\": \"public\", \"write\": \"public\" }, \"properties\""));
+
+        Migrate(shared, mine).ShouldHaveSingleItem().ShouldContain($" {name} ");
+        Migrate(mine, shared).ShouldHaveSingleItem().ShouldContain($"DROP COLUMN {name};");
+    }
+
     [Fact]
     public void Generate_ProviderChanged_OnlyWarns()
     {

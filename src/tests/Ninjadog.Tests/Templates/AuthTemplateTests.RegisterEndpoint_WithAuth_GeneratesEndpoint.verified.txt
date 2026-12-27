@@ -15,6 +15,7 @@ public class RegisterEndpoint(IUserRepository userRepository)
     {
         Post("/api/auth/register");
         AllowAnonymous();
+        Options(b => b.RequireRateLimiting("auth"));
     }
 
     public override async Task HandleAsync(RegisterRequest req, CancellationToken ct)

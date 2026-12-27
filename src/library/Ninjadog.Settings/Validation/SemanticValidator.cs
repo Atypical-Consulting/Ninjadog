@@ -6,7 +6,7 @@ namespace Ninjadog.Settings.Validation;
 
 /// <summary>
 /// Validates parsed <see cref="NinjadogSettings"/> for semantic correctness.
-/// Implements the checks NINJ001 to NINJ017. The JSON schema already refuses what 008 and 009 were for.
+/// Implements the checks NINJ001 to NINJ020. The JSON schema already refuses what 008 and 009 were for.
 /// </summary>
 public static partial class SemanticValidator
 {
@@ -58,6 +58,8 @@ public static partial class SemanticValidator
             CheckNinj010SeedDataKeyUniqueness(diagnostics, entityName, entity);
             CheckNinj013MemberCollisions(diagnostics, entityName, entity, settings.Config);
             CheckNinj014Constraints(diagnostics, entityName, entity);
+            CheckNinj018Access(diagnostics, entityName, entity);
+            CheckNinj019Password(diagnostics, entityName, entity);
             CheckNinj015ReservedTypeName(diagnostics, entityName, $"$.entities.{entityName}", settings);
         }
 
@@ -457,6 +459,11 @@ public static partial class SemanticValidator
             taken.UnionWith(["CreatedAt", "UpdatedAt"]);
         }
 
+        if (config.Auth is not null && (entity.Access ?? new()).HasOwner)
+        {
+            taken.Add("CreatedBy");
+        }
+
         foreach (var propertyName in entity.Properties.Keys.Where(name => name.Length > 0))
         {
             var memberName = char.ToUpperInvariant(propertyName[0]) + propertyName[1..];
@@ -468,6 +475,49 @@ public static partial class SemanticValidator
                     ValidationSeverity.Error,
                     $"$.entities.{entityName}.properties.{propertyName}"));
             }
+        }
+    }
+
+    /// <summary>
+    /// NINJ018: write access must not be wider than read access.
+    /// NINJ020: seed rows have no owner.
+    /// </summary>
+    private static void CheckNinj018Access(List<ValidationDiagnostic> diagnostics, string entityName, NinjadogEntity entity)
+    {
+        var access = entity.Access ?? new();
+        var levels = NinjadogEntityAccess.Levels.ToList();
+        if (levels.IndexOf(access.Write) < levels.IndexOf(access.Read))
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                "NINJ018",
+                $"Entity '{entityName}' has write access '{access.Write}', which is wider than its read access '{access.Read}': some users could change rows that they cannot see.",
+                ValidationSeverity.Error,
+                $"$.entities.{entityName}.access.write"));
+        }
+
+        if (access.Read == NinjadogEntityAccess.Owner && entity.SeedData is { Count: > 0 })
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                "NINJ020",
+                $"The seed rows of entity '{entityName}' have no owner, so only an admin sees them. For data that all users share, set \"access\": {{ \"read\": \"users\", \"write\": \"admin\" }}.",
+                ValidationSeverity.Warning,
+                $"$.entities.{entityName}.access"));
+        }
+    }
+
+    /// <summary>
+    /// NINJ019: a password property would be stored in clear and sent back. The generated accounts hash theirs.
+    /// </summary>
+    private static void CheckNinj019Password(List<ValidationDiagnostic> diagnostics, string entityName, NinjadogEntity entity)
+    {
+        foreach (var name in entity.Properties.Keys.Where(name =>
+            name.EndsWith("Password", StringComparison.OrdinalIgnoreCase) || name.EndsWith("PasswordHash", StringComparison.OrdinalIgnoreCase)))
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                "NINJ019",
+                $"Property '{name}' in entity '{entityName}' would be stored as it is, and sent back by the API. Remove it: the generated API has accounts already, with hashed passwords, at /api/auth/register and /api/auth/login. Keep in '{entityName}' only what belongs to the user, such as a name.",
+                ValidationSeverity.Error,
+                $"$.entities.{entityName}.properties.{name}"));
         }
     }
 

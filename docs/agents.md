@@ -1,6 +1,6 @@
 ---
 title: Agents and MCP
-description: "Use Ninjadog from an AI agent: the Claude Code plugin, the MCP server and its four tools, or the command line with JSON output."
+description: "Use Ninjadog from an AI agent: the Claude Code plugin, the MCP server and its five tools, or the command line with JSON output."
 layout: default
 nav_order: 3
 ---
@@ -66,7 +66,7 @@ To change the API later, change the JSON and build again. Generated files are no
 
 ## The tools
 
-The server talks over stdin and stdout. It has four tools.
+The server talks over stdin and stdout. It has five tools.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -74,6 +74,7 @@ The server talks over stdin and stdout. It has four tools.
 | `ninjadog_validate` | `config` | Checks a configuration. Writes nothing |
 | `ninjadog_preview` | `config`, optional `paths` | Lists the files that a build would generate, and returns the content of those in `paths`. Writes nothing |
 | `ninjadog_build` | `projectDirectory` (absolute), optional `config`, `force`, `check` | Generates the project on disk |
+| `ninjadog_evolve` | `projectDirectory` (absolute) | Writes the SQL that moves a database to the current configuration, and returns it. Runs nothing |
 
 With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the project. It does so only when the configuration is valid, and it puts the previous file back when the build is refused. When the build stops halfway, for example on a full disk, the new file stays: fix the cause and build again. **An entity that is missing from the new `config` loses its generated files**, so an agent must send the full configuration, not only the change. Without `config`, the tool builds the file that is there.
 
@@ -100,6 +101,10 @@ With `config`, `ninjadog_build` replaces the whole `ninjadog.json` of the projec
 | `unchanged` | A number |
 | `conflicts` | Generated files that someone edited. When it is not empty, nothing was written |
 | `diagnostics` | `code`, `message`, `severity` and `path`. The codes are in [Validation](/Ninjadog/validation) |
+
+## When the tables change
+
+A build does not change a database that exists. When the tables are not the same as at the last `evolve`, the report has a `MIGRATION` warning that names the changes, and `nextSteps` says to call `ninjadog_evolve`. Without this step, the API fails on the old tables. The warning comes back at each build until `evolve` has run.
 
 ## Without MCP
 

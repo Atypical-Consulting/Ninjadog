@@ -192,7 +192,7 @@
     },
     "authConfig": {
       "title": "Authentication Configuration",
-      "description": "JWT authentication and authorization settings for the generated API.",
+      "description": "Settings of the accounts and JWT tokens. The API has accounts as soon as one entity is not public.",
       "type": "object",
       "properties": {
         "provider": {
@@ -341,6 +341,16 @@
           "additionalProperties": {
             "$ref": "#/$defs/entityRelationship"
           }
+        },
+        "access": {
+          "title": "Access",
+          "description": "Who can use the endpoints: public (no token), users (any signed-in user, every row), owner (the rows they created) or admin. write cannot be wider than read.",
+          "type": "object",
+          "properties": {
+            "read": { "type": "string", "enum": ["public", "users", "owner", "admin"], "default": "owner" },
+            "write": { "type": "string", "enum": ["public", "users", "owner", "admin"], "default": "owner" }
+          },
+          "additionalProperties": false
         },
         "seedData": {
           "title": "Seed Data",

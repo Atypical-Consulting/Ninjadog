@@ -34,7 +34,7 @@ public sealed class DeleteEndpointTemplate
                   {
                       Delete("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");
                       // No body: some clients send Content-Type: application/json all the same
-                      RequestBinder(new RequestBinder<{{st.ClassDeleteModelRequest}}>(~BindingSource.JsonBody));{{(HasAuth ? string.Empty : "\n        AllowAnonymous();")}}{{GenerateVersionCall(ApiVersion)}}
+                      RequestBinder(new RequestBinder<{{st.ClassDeleteModelRequest}}>(~BindingSource.JsonBody));{{GenerateAccessCall(entity.GetAccess(HasAuth).Write)}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync({{st.ClassDeleteModelRequest}} req, CancellationToken ct)

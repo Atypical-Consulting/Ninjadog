@@ -25,6 +25,8 @@ Use the MCP tools when you have them. Otherwise use the command line, with `--js
 | 4. Generate | `ninjadog_build` | `ninjadog build --json` |
 | 5. Run the generated tests | | `dotnet test` in the output directory |
 
+Every entity is private by default: a user only reaches the rows that they created. Set `access` on what is shared, such as `{ "read": "public", "write": "admin" }` for a catalogue or `{ "read": "users", "write": "admin" }` for reference data. Never make personal data public to get past a `401`. The API has accounts already: no entity with a password. Tell the user that `Admin__Email` and `Admin__Password` create the first admin.
+
 To change an existing project, read its `ninjadog.json` first and send **all of it** back with your change. An entity that is missing from the new config loses its generated files.
 
 If the command is missing, it is installed with `dotnet tool install -g Ninjadog` and needs .NET 11. Ask the user before you install it.
@@ -59,5 +61,5 @@ Use `--force` only when the user agrees to lose the edits.
 
 ## Finish
 
-- Commit `ninjadog.json`, `ninjadog.lock.json` and the generated code together. Without the lock file, the next build cannot tell an old file from an edited one.
-- `ninjadog build` does not change an existing database. `ninjadog evolve` writes the SQL of a schema change; read it before you run it, because it can drop columns.
+- Commit `ninjadog.json`, `ninjadog.lock.json`, `.ninjadog/` and the generated code together. Without the lock file, the next build cannot tell an old file from an edited one.
+- A `MIGRATION` warning means that the tables changed, and `build` does not change an existing database. `ninjadog_evolve`, or `ninjadog evolve`, writes the SQL; read it before you run it, because it can drop columns.

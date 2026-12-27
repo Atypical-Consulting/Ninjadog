@@ -21,7 +21,6 @@ public partial class GetBookingsByCustomerEndpoint(ICustomerService customerServ
     public override void Configure()
     {
         Get("/customers/{customerId:guid}/bookings");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

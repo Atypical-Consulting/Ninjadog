@@ -77,8 +77,7 @@ public sealed class GetByParentEndpointTemplate
               {
                   public override void Configure()
                   {
-                      Get("{{parentSt.ModelEndpoint}}/{{EntityCode.GetRouteParameter(parentId, parentKey.Type)}}{{childSt.ModelEndpoint}}");
-                      AllowAnonymous();{{GenerateVersionCall(ApiVersion)}}
+                      Get("{{parentSt.ModelEndpoint}}/{{EntityCode.GetRouteParameter(parentId, parentKey.Type)}}{{childSt.ModelEndpoint}}");{{GenerateAccessCall(parentEntity.GetAccess(HasAuth).Read, childEntity.GetAccess(HasAuth).Read)}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync(CancellationToken ct)

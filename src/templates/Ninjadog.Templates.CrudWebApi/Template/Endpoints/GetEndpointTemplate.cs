@@ -36,8 +36,7 @@ public sealed class GetEndpointTemplate
                   {
                       Get("{{st.ModelEndpoint}}/{{EntityCode.GetRouteParameter(entity.GetKeyRouteName(), entityKey.Type)}}");
                       // No body: some clients send Content-Type: application/json all the same
-                      RequestBinder(new RequestBinder<{{st.ClassGetModelRequest}}>(~BindingSource.JsonBody));
-                      AllowAnonymous();{{GenerateVersionCall(ApiVersion)}}
+                      RequestBinder(new RequestBinder<{{st.ClassGetModelRequest}}>(~BindingSource.JsonBody));{{GenerateAccessCall(entity.GetAccess(HasAuth).Read)}}{{GenerateVersionCall(ApiVersion)}}
                   }
 
                   public override async Task HandleAsync({{st.ClassGetModelRequest}} req, CancellationToken ct)

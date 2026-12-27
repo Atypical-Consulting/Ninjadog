@@ -55,7 +55,8 @@ public static class MigrationSqlGenerator
                 .Concat(ChangeForeignKeys())
                 .Concat(ChangeEnums())
                 .Concat(DropTables())
-                .Concat(ChangeFeatures());
+                .Concat(ChangeFeatures())
+                .Concat(ChangeOwners());
         }
 
         private static string Table(string entityKey)
@@ -340,6 +341,24 @@ public static class MigrationSqlGenerator
                     $"{(enabled ? "Enable" : "Disable")} {feature} on {table}",
                     string.Join('\n', statements),
                     IsWarning: !enabled);
+            }
+        }
+
+        private IEnumerable<MigrationOperation> ChangeOwners()
+        {
+            foreach (var entity in _entities.Where(e => !_addedEntities.Contains(e.Key)))
+            {
+                var table = entity.StringTokens.Models;
+                var hadOwner = _previousEntities.Single(e => e.Key == entity.Key).GetAccess(diff.Previous.Config.Auth is not null).HasOwner;
+                var hasOwner = entity.GetAccess(_config.Auth is not null).HasOwner;
+                if (hasOwner == hadOwner)
+                {
+                    continue;
+                }
+
+                yield return hasOwner
+                    ? Todo($"Add column CreatedBy to {table}", $"Only an admin has access to the rows that exist, until you give them an owner: the Id of a user.\n{$"ALTER TABLE {Quote(table)} {AddKeyword} {TableSql.OwnerColumn(_provider)};"}")
+                    : new MigrationOperation($"Drop column CreatedBy from {table}", DropColumnSql(table, "CreatedBy"), IsWarning: true);
             }
         }
 
