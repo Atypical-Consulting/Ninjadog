@@ -112,7 +112,8 @@ public class GetRouteConstraintTests
     [InlineData("Guid", "guid")]
     [InlineData("Int32", "int")]
     [InlineData("Int64", "long")]
-    [InlineData("String", "alpha")]
+    [InlineData("int", "int")]
+    [InlineData("long", "long")]
     public void GetRouteConstraint_ReturnsCorrectConstraint(string typeName, string expected)
     {
         Assert.Equal(expected, RouteConstraintTestTemplate.TestGetRouteConstraint(typeName));
@@ -121,10 +122,11 @@ public class GetRouteConstraintTests
     [Theory]
     [InlineData("Decimal")]
     [InlineData("Boolean")]
+    [InlineData("string")]
     [InlineData("UnknownType")]
-    public void GetRouteConstraint_UnknownType_ReturnsEmpty(string typeName)
+    public void GetRouteConstraint_OtherType_OnlyRequiresAValue(string typeName)
     {
-        Assert.Equal(string.Empty, RouteConstraintTestTemplate.TestGetRouteConstraint(typeName));
+        Assert.Equal("required", RouteConstraintTestTemplate.TestGetRouteConstraint(typeName));
     }
 
     private sealed class RouteConstraintTestTemplate : NinjadogTemplate

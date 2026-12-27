@@ -88,10 +88,9 @@ public abstract class NinjadogTemplate
         return typeName switch
         {
             "Guid" => "guid",
-            "Int32" => "int",
-            "Int64" => "long",
-            "String" => "alpha",
-            _ => string.Empty
+            "int" or "Int32" => "int",
+            "long" or "Int64" => "long",
+            _ => "required"
         };
     }
 
